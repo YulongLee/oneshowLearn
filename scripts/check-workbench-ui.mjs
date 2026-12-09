@@ -124,7 +124,7 @@ try{
  await r.goto(base+'/app');await ready(r);
  // A session change must clear the previous account's private workbench instantly.
  await r.evaluate(token=>{localStorage.setItem('oneshowlearn_token',token);window.dispatchEvent(new Event('oneshowlearn:session'));},fresh.token);
- await r.getByRole('heading',{name:/欢迎回来.*新学员/}).waitFor();await ready(r);check(await r.getByText('我的隔离记账产品',{exact:true}).count()===0);check(await r.locator('.wd-current-project,.wd-recent').count()===0);
+ await r.getByRole('heading',{name:'学习工作台',exact:true}).waitFor();await r.locator('.wd-welcome p').filter({hasText:'新学员'}).waitFor();await ready(r);check(await r.getByText('我的隔离记账产品',{exact:true}).count()===0);check(await r.locator('.wd-current-project,.wd-recent').count()===0);
  const tc=await context(trial),t=await tc.newPage();await t.goto(base+'/app');await ready(t);
  check(await t.locator('.ws-course-offer').getAttribute('data-access')==='purchase');check((await t.locator('.wd-study-status').first().innerText()).includes('免费'));check(await t.getByText('我的隔离记账产品',{exact:true}).count()===0);
  check((await t.locator('.ws-offer-price').innerText()).includes('¥499'));check((await t.locator('.ws-offer-price del').innerText()).includes('¥999'));

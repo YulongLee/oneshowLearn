@@ -20,7 +20,7 @@ function WorkspaceIllustration() {
 
 export function AuthShowcase() {
   return <aside className="auth-showcase" aria-label="OneShowLearn 学习平台介绍">
-    <div className="auth-showcase-copy"><span className="auth-eyebrow">LEARN · BUILD · GROW</span><h2>让每一次学习，<br/><em>都离产品更近一步。</em></h2><p>课程、项目与 AI 学习支持，<br/>在同一个空间里，连接你的学习与实践。</p></div>
+    <div className="auth-showcase-copy"><span className="auth-eyebrow">学习 · 实践 · 成长</span><h2>让每一次学习，<br/><em>都离产品更近一步。</em></h2><p>课程、项目与 AI 学习支持，<br/>在同一个空间里，连接你的学习与实践。</p></div>
     <WorkspaceIllustration/>
     <div className="auth-benefits">{benefits.map(([Icon,title,description])=><div key={title}><Icon size={24}/><span><strong>{title}</strong><small>{description}</small></span></div>)}</div>
   </aside>;

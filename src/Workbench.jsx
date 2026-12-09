@@ -17,7 +17,6 @@ import {orderedWorkbenchProjects} from './workbench-carousel-model.js';
 import coursePreviewArt from './assets/workbench-course-preview-v1.webp';
 import interviewArt from './assets/workbench-interview-v1.webp';
 import directoryArt from './assets/workbench-directory-v1.webp';
-import tutorRobotArt from './assets/tutor-robot-v2.webp';
 import projectMobileArt from './assets/project-mobile-cover-v1.webp';
 import projectAgentArt from './assets/project-agent-cover-v1.webp';
 import './workbench-overview.css';
@@ -106,7 +105,7 @@ function TutorPanel({model,selection,navigate,notify}) {
     saving.current=true;
     try{const note={id:crypto.randomUUID(),title:draft.slice(0,120),body:`待解答的问题：\n${draft}\n\n我的思考与实践记录：\n`,updatedAt:new Date().toISOString()};if(await model.saveState({...model.state,notes:[note,...model.state.notes]})){close();setQuestion('');notify('问题已保存为私人学习笔记');}}finally{saving.current=false;}
   };
-  return <section className="wd-panel wd-tutor"><div className="wd-tutor-heading"><img src={tutorRobotArt} alt=""/><Heading action="进入导师" onClick={()=>navigate('/tutor')}>课程学习助手</Heading></div><span className="wd-tutor-scope">{selection.lesson?'围绕当前课程准备问题':'选择课程，获取学习帮助'}</span><p className="wd-panel-subtitle">{!model.user?'登录后使用课程答疑。':available?'学习遇到问题？让 AI 帮你把难点讲清楚。':ai?'实时回答未接入，可先保存问题。':'正在检查服务…'}</p><div className="wd-tutor-shortcuts">{[[Lightbulb,'解释本节核心概念'],[FileText,'梳理本节学习重点'],[Cube,'我该如何开始实践']].map(([Icon,title])=><button key={title} disabled={model.loading||Boolean(model.error)||!ai} onClick={()=>ask(selection.lesson?title:`请帮我${title.replace('本节','课程')}，先问我正在学习哪个课程。`)}><Icon size={19}/><span>{title}</span><ArrowRight size={14}/></button>)}</div><small className="wd-tutor-confirm">点击后准备问题，由你确认发送，不自动调用 AI。</small>
+  return <section className="wd-panel wd-tutor"><div className="wd-tutor-heading"><Robot size={18} aria-hidden="true"/><Heading action="进入导师" onClick={()=>navigate('/tutor')}>课程学习助手</Heading></div><span className="wd-tutor-scope">{selection.lesson?'围绕当前课程准备问题':'选择课程，获取学习帮助'}</span><p className="wd-panel-subtitle">{!model.user?'登录后使用课程答疑。':available?'学习遇到问题？让 AI 帮你把难点讲清楚。':ai?'实时回答未接入，可先保存问题。':'正在检查服务…'}</p><div className="wd-tutor-shortcuts">{[[Lightbulb,'解释本节核心概念'],[FileText,'梳理本节学习重点'],[Cube,'我该如何开始实践']].map(([Icon,title])=><button key={title} disabled={model.loading||Boolean(model.error)||!ai} onClick={()=>ask(selection.lesson?title:`请帮我${title.replace('本节','课程')}，先问我正在学习哪个课程。`)}><Icon size={19}/><span>{title}</span><ArrowRight size={14}/></button>)}</div><small className="wd-tutor-confirm">点击后准备问题，由你确认发送，不自动调用 AI。</small>
     <form className="wd-question" onSubmit={e=>{e.preventDefault();ask(question);}}><input aria-label="向 AI 导师提问" placeholder="问一个课程相关问题…" value={question} onChange={e=>setQuestion(e.target.value)} maxLength={500} required/><button aria-label="准备课程问题" disabled={!question.trim()||model.loading||Boolean(model.error)||!ai}><ArrowRight size={19}/></button></form>
     <dialog ref={dialog} className="wd-dialog" aria-labelledby="wd-question-title" onCancel={close} onClose={()=>setDraft('')}><button className="wd-dialog-close" aria-label="关闭导师说明" onClick={close}><X size={20}/></button><Robot size={32}/><h2 id="wd-question-title">先收好这个好问题</h2><p>AI 导师暂不可用。可以先保存为私人笔记，不会生成模拟回答。</p><blockquote>{draft}</blockquote><button className="wd-secondary" onClick={save} disabled={model.busy||model.loading||Boolean(model.error)}>保存为学习笔记<ArrowRight size={16}/></button></dialog>
   </section>;
@@ -147,7 +146,7 @@ export function Workbench({model,navigate,notify}) {
   };
   const retry=()=>{setReload(value=>value+1);model.refresh({preserve:true});};
   return <div className="wd-layout wd-product-layout wd-refined" aria-busy={model.loading||extra.loading}>
-    <div className="wd-main"><header className="wd-welcome"><div><h1>{model.user?'欢迎回来，':'欢迎来到工作台'}{model.user&&<span>{model.user.name?.trim()||'学习者'}</span>}</h1><p>{selection.started?'继续上次的学习，让想法向前推进一步。':'今天，从一节课开始，把想法向前推进一步。'}</p></div><button className="wd-secondary wd-plan-entry" onClick={()=>navigate('/plan')}><CalendarBlank size={18}/>今日计划{model.user&&tasks.length>0&&<span>{completed}/{tasks.length}</span>}</button></header>
+    <div className="wd-main"><header className="wd-welcome"><div><h1>学习工作台</h1><p>{model.user&&`${model.user.name?.trim()||'学习者'}，`}{selection.started?'继续上次的学习，推进自己的产品。':'从一节课开始，推进自己的产品。'}</p></div><button className="wd-secondary wd-plan-entry" onClick={()=>navigate('/plan')}><CalendarBlank size={18}/>今日计划{model.user&&tasks.length>0&&<span>{completed}/{tasks.length}</span>}</button></header>
       {(model.error||Object.keys(extra.errors).length>0)&&<div className="wd-error" role="alert">部分学习数据暂时无法读取，已保存内容不会丢失。<button onClick={retry}>重新加载</button></div>}
       <ProductHero model={model} extra={extra} selection={selection} navigate={navigate}/>
       {recent.length>0&&<RecentLearning recent={recent} navigate={navigate}/>}

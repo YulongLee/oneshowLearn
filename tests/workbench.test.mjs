@@ -45,6 +45,35 @@ test('workbench foregrounds the actual lesson and recent work before the optiona
   assert.doesNotMatch(ui,/<LearningCalendar|className="wd-inspiration"/);
 });
 
+test('workbench polish keeps the learning context, readable CJK type and scoped neutral hierarchy',()=>{
+  const ui=readFileSync(new URL('../src/Workbench.jsx',import.meta.url),'utf8');
+  const css=readFileSync(new URL('../src/workbench-product.css',import.meta.url),'utf8');
+  assert.match(ui,/<h1>学习工作台<\/h1>/);
+  assert.match(ui,/model\.user\.name\?\.trim\(\)\|\|'学习者'/);
+  assert.match(css,/--wd-ink:var\(--wt-text,#172033\)/);
+  assert.match(css,/--wd-muted:var\(--wt-muted,#526079\)/);
+  assert.match(css,/\.wd-refined \.wd-welcome p \{[^}]*overflow-wrap:anywhere/);
+  assert.match(css,/\.wd-refined \.wd-hero-copy h2 \{[^}]*font-weight:650;[^}]*letter-spacing:0/);
+  assert.match(css,/\.wd-refined \.wd-primary \{[^}]*min-height:48px;[^}]*background:#7545eb;[^}]*box-shadow:none/);
+  assert.match(css,/\.wd-refined \.wd-product-hero \{[^}]*background:var\(--wd-surface\)/);
+  assert.match(css,/\.wd-refined \.wd-rail \.wd-panel \{[^}]*border-bottom:1px solid var\(--wd-line\);[^}]*background:transparent/);
+  assert.match(css,/\.wd-refined \.wd-learning-phases button \{[^}]*border-top:2px solid var\(--wd-line\);[^}]*background:transparent/);
+  assert.match(css,/\.wd-refined :is\(button,input,summary\):focus-visible \{[^}]*outline:2px solid var\(--wd-accent\)/);
+  assert.match(css,/\[data-theme=dark\] \.wd-layout\.wd-refined \.wd-product-hero \.wd-hero-actions>\.wd-primary \{[^}]*background:#7545eb/);
+  assert.doesNotMatch(css,/\.ws-sidebar|\.wb-nav-group|\.ws-topbar|localStorage/);
+});
+
+test('workbench polish keeps existing real-data behavior and a complete five-stage signature',()=>{
+  const ui=readFileSync(new URL('../src/Workbench.jsx',import.meta.url),'utf8');
+  assert.match(ui,/phases\.map\(\(title,index\)/);
+  assert.match(ui,/className="wd-phase-icon" aria-hidden="true"/);
+  assert.match(ui,/<Robot size=\{18\} aria-hidden="true"\/>/);
+  assert.doesNotMatch(ui,/tutorRobotArt/);
+  assert.match(ui,/prepareTutorQuestion\(text,\{accountId:model\.user\.id/);
+  assert.match(ui,/onSubmit=\{e=>\{e.preventDefault\(\);saveTask\(newTask\)/);
+  assert.match(ui,/\/learning\/me\/projects/);
+});
+
 test('workbench differentiates labeled generic demo art while preserving real CMS covers',()=>{
   assert.equal(workbenchProjectVisual({title:'[演示] AI 面试助手'}).key,'interview');
   assert.equal(workbenchProjectVisual({title:'【演示】 AI 工具聚合站'}).key,'directory');

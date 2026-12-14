@@ -78,15 +78,53 @@ if(preview){
   check(await p.locator('.sales-price-slot strong').innerText()==='¥499','authoritative price');
   check(await p.locator('.sales-hero-buttons a').count()===1,'default hero has one clear learning action');
   check(await p.locator('.sales-bottom-preview').innerText().then(s=>s.includes('免费试看前 2 节')),'retained preview count from actual metadata');
+  const home=p.locator('.sales-page'),sample=p.locator('#preview .studio-sample h3'),steps=p.locator('#preview .studio-steps button[aria-pressed]');
+  const chapterSelected=index=>steps.evaluateAll((buttons,active)=>buttons.length===5&&buttons.every((b,i)=>b.getAttribute('aria-pressed')===String(i===active)),index);
+  const lightColor=await home.locator('h1').evaluate(e=>getComputedStyle(e).color);
+  await home.getByRole('button',{name:'切换到深色',exact:true}).click();
+  check(await home.evaluate(e=>e.classList.contains('studio-dark'))&&await home.locator('h1').evaluate(e=>getComputedStyle(e).color)!==lightColor,'dark mode changes the homepage and headline');
+  check(await p.locator('.sales-nav .osl-brand-wordmark').evaluate(e=>getComputedStyle(e).color===getComputedStyle(document.querySelector('h1')).color),'wordmark remains legible on dark background');
+  await home.getByRole('button',{name:'切换到浅色',exact:true}).click();
+  check(await home.evaluate(e=>!e.classList.contains('studio-dark'))&&await home.locator('h1').evaluate(e=>getComputedStyle(e).color)===lightColor,'light mode restores the original headline');
+  await p.locator('#preview').scrollIntoViewIfNeeded();
+  await steps.first().waitFor();
+  check(await chapterSelected(0),'chapter one selected initially');
+  const questions=[];
+  for(let i=0;i<5;i++){
+   await steps.nth(i).click();
+   check(await chapterSelected(i),'exactly the selected chapter is pressed '+(i+1));
+   const question=(await sample.innerText()).trim();
+   check(await sample.isVisible()&&question.length>0&&!questions.includes(question),'chapter shows a distinct practice question '+(i+1));
+   questions.push(question);
+  }
+  await p.getByRole('button',{name:'上一章预览',exact:true}).click();
+  check(await chapterSelected(3)&&(await sample.innerText()).trim()===questions[3],'previous chapter synchronizes question and selection');
+  await p.getByRole('button',{name:'下一章预览',exact:true}).click();
+  check(await chapterSelected(4)&&(await sample.innerText()).trim()===questions[4],'next chapter synchronizes question and selection');
+  await steps.first().press('Enter');
+  check(await chapterSelected(0)&&(await sample.innerText()).trim()===questions[0],'keyboard restores the first exercise');
   await p.locator('.sales-links').getByRole('link',{name:'AI 导师',exact:true}).click();
   check(await p.evaluate(()=>document.activeElement.id==='home-tutor'),'anchor transfers keyboard focus to tutor section');
   const faq=p.locator('.sales-faq details').first();await faq.locator('summary').focus();await p.keyboard.press('Enter');
   check(await faq.getAttribute('open')!==null,'native FAQ opens with Enter');await p.keyboard.press('Enter');check(await faq.getAttribute('open')===null,'native FAQ closes with Enter');
+  const openSearch=home.getByRole('button',{name:'打开课程搜索',exact:true});
+  await openSearch.click();
   const search=p.getByLabel('搜索课程',{exact:true});await search.fill('AI OPC');await p.locator('.sales-search-results>a').first().waitFor();
   check(await p.locator('.sales-search-results>a').count()===1,'search reads published course catalogue');
   await p.keyboard.press('Escape');check(await p.locator('.sales-search-results').count()===0,'Escape closes search');
-  await search.fill('');await p.keyboard.press('Escape');
-  for(const width of [320,390,600,768,1000,1024,1180,1280,1440,1920,2560]){
+  await openSearch.click();await search.fill('');await p.keyboard.press('Escape');
+  check(!(await search.isVisible())&&await p.locator('.sales-search-results').count()===0,'Escape closes reopened search and its results');
+  await openSearch.click();await search.fill('需求验证');
+  await p.locator('.studio-match').filter({hasText:'1.4'}).first().click();
+  check(await p.evaluate(()=>document.activeElement.matches('.studio-outline details[open] a')&&document.activeElement.textContent.includes('需求验证')),'lesson search focuses the exact result in the expanded outline');
+  check(await p.locator('#studio-outline a').count()===placements.length,'only actual offered lessons are in the directory');
+  check(await p.locator('#studio-outline a').first().getAttribute('href')==='/learn/'+curriculum.slug+'/lessons/'+placements[0],'authorized lesson links use real placement ids');
+  check(await p.locator('#studio-outline a').nth(3).getAttribute('href')==='/course-offer?course='+curriculum.slug,'locked content links to the course offer');
+  await p.locator('.studio-case').getByRole('button',{name:'验收',exact:true}).click();
+  check(await p.locator('.studio-case [aria-live]').innerText().then(t=>t.includes('没有填回答时')),'case study switches to verification without any API call');
+  check(await p.locator('.sales-hero-callouts,.sales-hero-growth,.sales-hero-note').count()===0,'portrait has no overlaid badges');
+  check(await p.locator('.sales-hero-photo .sales-hero-image').evaluate(async image=>{await image.decode();return image.naturalWidth>0&&new URL(image.currentSrc).origin===location.origin;}),'original studio image decodes from the local site');
+  for(const width of [320,390,600,740,741,768,1000,1024,1180,1280,1440,1920,2560]){
    await p.setViewportSize({width,height:1000});await p.evaluate(()=>document.fonts.ready);
    check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal overflow '+width);
    check(await p.locator('.sales-case-copy').evaluateAll(els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)),'card text fits '+width);
@@ -95,7 +133,22 @@ if(preview){
    if(width>=768)check(await p.locator('h1>.sales-hero-title-line').evaluateAll(els=>els.length===2&&els.every(e=>e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)+1)),'desktop headline stays on two lines '+width);
    check(await p.locator('.sales-hero-rail strong').evaluateAll(els=>els.length===4&&els.every(e=>e.scrollWidth<=e.clientWidth+1)),'all four capability labels fit '+width);
    check(await p.evaluate(()=>document.querySelector('.sales-hero-rail').getBoundingClientRect().bottom+7<=document.querySelector('.sales-audience').getBoundingClientRect().top),'capability rail clears following section '+width);
-   check(await p.locator('.sales-hero-callouts').evaluate(e=>{if(!e.getClientRects().length)return true;const growth=e.querySelector('.sales-hero-growth').getBoundingClientRect(),note=e.querySelector('.sales-hero-note').getBoundingClientRect(),title=document.querySelector('h1').getBoundingClientRect();return note.top-growth.bottom>=20&&Math.min(growth.left,note.left)>title.right;}),'helper cards stay separated from title and each other '+width);
+   check(await p.locator('.sales-hero-photo .sales-hero-image').evaluate(image=>{
+    const photo=image.getBoundingClientRect(),copy=document.querySelector('.sales-hero-copy').getBoundingClientRect();
+    const face=photo.left+.68*photo.width;
+    if(!photo.width||!photo.height||face<=0||face>=innerWidth||getComputedStyle(image).visibility!=='visible')return false;
+    if(innerWidth<=740)return photo.top>=copy.bottom-4;
+    const title=document.createRange(),walker=document.createTreeWalker(document.querySelector('h1'),NodeFilter.SHOW_TEXT);
+    let right=0;
+    while(walker.nextNode()){title.selectNodeContents(walker.currentNode);right=Math.max(right,title.getBoundingClientRect().right);}
+    return right>0&&right<face;
+   }),'photo is below mobile copy or to the right of the desktop title '+width);
+   check(await p.locator('.sales-hero-rail a').evaluateAll(links=>links.length===4&&links.every(a=>a.getClientRects().length&&a.getAttribute('href')&&a.origin===location.origin)),'four visible same-site capability links '+width);
+   check(await p.locator('#preview').evaluate(e=>{
+    const bounds=e.getBoundingClientRect();
+    return document.querySelector('.sales-hero-rail').getBoundingClientRect().bottom<=bounds.top+1&&bounds.bottom<=document.querySelector('.sales-audience').getBoundingClientRect().top+1&&e.scrollWidth<=e.clientWidth+1;
+   }),'interactive preview fits between the rail and audience '+width);
+   check(await steps.evaluateAll(buttons=>buttons.length===5&&buttons.every(b=>b.getClientRects().length&&b.scrollWidth<=b.clientWidth+1)),'all chapter controls fit '+width);
    check(await p.locator('.sales-hero-buttons a').evaluateAll(els=>els.every(e=>e.getBoundingClientRect().height>=44)),'touch targets '+width);
    check(await p.locator('.sales-instructor-copy').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'instructor value and biography fit '+width);
    check(await p.locator('.sales-instructor-photo').evaluate(e=>e.getBoundingClientRect().height>=280),'portrait reserves stable space '+width);
@@ -104,6 +157,10 @@ if(preview){
    if([390,1180,1440,2560].includes(width)){await p.evaluate(()=>scrollTo(0,0));await p.locator('.sales-hero-image').evaluate(e=>e.decode());const rail=await p.locator('.sales-hero-rail').boundingBox();await p.screenshot({path:path.join(out,'hero-first-'+width+'.png'),clip:{x:0,y:0,width,height:Math.min(1000,Math.ceil(rail.y+rail.height+24))}});}
   }
   await p.setViewportSize({width:390,height:800});await p.getByRole('button',{name:'打开导航'}).click();check(await p.locator('.sales-links').isVisible(),'mobile navigation opens');
+  check(await p.evaluate(()=>document.activeElement.matches('.sales-links a')),'mobile navigation focuses its first action');
+  await p.keyboard.press('Escape');
+  check(await p.evaluate(()=>document.activeElement.matches('.sales-menu')&&!document.querySelector('.sales-links').getClientRects().length),'mobile Escape returns focus to its trigger');
+  await p.getByRole('button',{name:'打开导航'}).click();
   await p.locator('.sales-links').getByRole('link',{name:'课程体系',exact:true}).click();check(!await p.locator('.sales-links').isVisible(),'mobile anchor closes drawer');
   await p.setViewportSize({width:1440,height:1000});await p.locator('.sales-bottom-preview').click();await p.waitForURL(base+'/learn/'+curriculum.slug+'/lessons/'+placements[0]);
   check(true,'preview opens exact actual lesson without selecting an unrelated course');

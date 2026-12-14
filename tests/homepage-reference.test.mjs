@@ -250,7 +250,9 @@ test('homepage preserves backend configuration and has no fabricated testimonial
 
 test('commercial copy only replaces bundled defaults without changing CMS routes or source',()=>{
   const before=structuredClone(SITE_DEFAULTS.public),after=homepagePresentation(before);
-  assert.match(after.description,/从 0 到 1/);assert.match(after.footerTitle,/真正的开始/);
+  assert.equal(after.title,'AI 时代，一个人\n也能做出伟大的产品。');
+  assert.equal(after.description,'跟着 Cody 老师，从验证需求到用 AI 开发，\n一步步上线、接入支付，找到第一批用户。');
+  assert.match(after.footerTitle,/真正的开始/);
   assert.deepEqual(before,SITE_DEFAULTS.public);
   const authored={...before,description:'作者介绍',footerTitle:'作者标题',footerDescription:'作者结尾',ctaLabel:'自定义入口',secondaryPath:'/resources'};
   assert.deepEqual(homepagePresentation(authored),authored);
@@ -338,12 +340,14 @@ test('instructor section leads with learner value and exact scoped preview inste
   assert.match(css,/\.sales-instructor-photo img[^}]*object-fit:cover/);
   assert.match(css,/\.sales-instructor-copy h2[^}]*clamp/);
 });
-test('owner rollback restores prior hero and section order while retaining the lavender instructor',()=>{
+test('studio hero uses the learner photograph without callouts and retains the section order and lavender instructor',()=>{
   const src=readFileSync(new URL('../src/PublicHomepage.jsx',import.meta.url),'utf8');
   const body=src.slice(src.indexOf('return <main'));
   assert.ok(body.indexOf('id="hot-courses"')<body.indexOf('id="roadmap"'));
   assert.ok(body.indexOf('id="roadmap"')<body.indexOf('id="home-instructor"'));
   assert.match(src,/\?hero:site.image/);assert.match(src,/yulong-lee-instructor-lavender-v2\.webp/);
   assert.doesNotMatch(src,/LearningRoadmap|HeroArtwork|sales-phase-practice|sales-founder-hero/);
-  assert.match(body,/className="sales-hero-note"/);
+  assert.match(body,/sales-hero-photo/);
+  assert.match(body,/sales-hero-image/);
+  assert.doesNotMatch(body,/sales-hero-callouts|sales-hero-growth|sales-hero-note/);
 });

@@ -21,7 +21,23 @@ try {
   assert.deepEqual(await page.locator('.sales-hero-rail strong').allTextContents(),['系统课程','实战项目','AI 导师','学习交流']);checks++;
   assert.ok(await page.locator('.sales-hero-rail strong').evaluateAll(els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)));checks++;
   assert.ok(await page.evaluate(()=>document.querySelector('.sales-hero-rail').getBoundingClientRect().bottom+7<=document.querySelector('.sales-audience').getBoundingClientRect().top));checks++;
-  assert.ok(await page.locator('.sales-hero-callouts').evaluate(e=>{if(!e.getClientRects().length)return true;const growth=e.querySelector('.sales-hero-growth').getBoundingClientRect(),note=e.querySelector('.sales-hero-note').getBoundingClientRect(),title=document.querySelector('h1').getBoundingClientRect();return note.top-growth.bottom>=20&&Math.min(growth.left,note.left)>title.right;}));checks++;
+  assert.equal(await page.locator('.sales-hero-callouts,.sales-hero-growth,.sales-hero-note').count(),0);checks++;
+  assert.ok(await page.locator('.sales-hero-photo .sales-hero-image').evaluate(async image=>{
+   await image.decode();
+   const photo=image.getBoundingClientRect(),copy=document.querySelector('.sales-hero-copy').getBoundingClientRect();
+   const face=photo.left+.68*photo.width;
+   if(!photo.width||!photo.height||!image.naturalWidth||getComputedStyle(image).visibility!=='visible')return false;
+   if(innerWidth<=740)return photo.top>=copy.bottom-4;
+   const title=document.createRange(),walker=document.createTreeWalker(document.querySelector('h1'),NodeFilter.SHOW_TEXT);
+   let right=0;
+   while(walker.nextNode()){title.selectNodeContents(walker.currentNode);right=Math.max(right,title.getBoundingClientRect().right);}
+   return right>0&&right<face&&face<innerWidth;
+  }),'learner photo clears title and mobile copy at '+width);checks++;
+  assert.ok(await page.locator('.sales-hero-rail a').evaluateAll(links=>links.length===4&&links.every(a=>a.getClientRects().length&&a.getAttribute('href')&&a.origin===location.origin)));checks++;
+  await page.locator('#preview').scrollIntoViewIfNeeded();
+  await page.locator('#preview .studio-steps button[aria-pressed]').first().waitFor();
+  assert.ok(await page.locator('#preview .studio-steps button[aria-pressed]').evaluateAll(buttons=>buttons.length===5&&buttons.every((b,i)=>b.getAttribute('aria-pressed')===String(i===0)&&b.getClientRects().length&&b.scrollWidth<=b.clientWidth+1)));checks++;
+  assert.ok((await page.locator('#preview .studio-sample h3').innerText()).trim().length>0);checks++;
   if(width>=768&&await page.locator('.sales-hero-bundled').count()){assert.ok(await page.locator('h1>.sales-hero-title-line').evaluateAll(els=>els.length===2&&els.every(e=>e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)+1)));checks++;}
   assert.ok((await page.locator('.sales-price-slot').innerText()).includes(String(offer.priceCents/100)));checks++;
   assert.equal(await page.locator('.sales-audience article').count(),3);assert.equal(await page.locator('.sales-phase-grid>li').count(),5);assert.equal(await page.locator('.sales-case-card').count(),homepageCommercialProjects(site).length?homepageCommercialProjects(site).length+1:3);checks+=3;

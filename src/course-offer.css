@@ -1,6 +1,11 @@
 /* Reference-faithful sales destination; other pages retain their shared shell. */
 .co-site { background:linear-gradient(#f7f7ff 0,#fff 500px); color:#0b0d23; min-height:100vh; font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif; }
 .co-site * { box-sizing:border-box; }
+.co-guides { display:flex; align-items:center; flex-wrap:wrap; gap:0 24px; margin:16px 0; }
+.co-guides a { display:inline-flex; align-items:center; gap:6px; min-height:44px; font-size:14px; color:#525772; }
+.co-guides a:first-child { font-weight:600; color:#5a35cc; }
+.co-guides a:hover { color:#5a35cc; text-decoration:underline; text-underline-offset:5px; }
+@media(max-width:640px) { .co-guides { display:grid; } }
 .co-site :where(a) { color:inherit; text-decoration:none; }
 .co-site :is(button,a,input,select),.co-order button { font:inherit; }
 .co-site button,.co-order button { cursor:pointer; }

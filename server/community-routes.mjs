@@ -6,17 +6,24 @@ import {safeResourceUrl} from './opc-definition.mjs';
 import {canReadPack} from './opc-routes.mjs';
 import {materialUrl} from './materials.mjs';
 import {communityGroupReady,communityGroupAllowed,validCommunityImage} from './community-assets.mjs';
-import {COMMUNITY_SETTINGS,COMMUNITY_CATEGORIES} from './community-definition.mjs';
+import {COMMUNITY_SETTINGS,COMMUNITY_CATEGORIES,publicGuideIssue} from './community-definition.mjs';
 
 const text=n=>z.string().trim().max(n);
 const image=text(2000).refine(s=>!s||/^\/api\/materials\/[1-9]\d*$/.test(s)||(/^\/assets\/[\w./-]+$/.test(s)&&!s.includes('..'))||(/^https:\/\//.test(s)&&Boolean(safeResourceUrl(s))),'请上传图片，或填写 HTTPS 图片地址');
-const article=z.object({title:text(160).min(2),summary:text(500),body:text(100000).min(1),category:z.enum(COMMUNITY_CATEGORIES.slice(1).map(x=>x[0])),topic:text(60),coverUrl:image,pinned:z.boolean(),recommended:z.boolean()});
+const article=z.object({title:text(160).min(2),summary:text(500),body:text(100000).min(1),category:z.enum(COMMUNITY_CATEGORIES.slice(1).map(x=>x[0])),topic:text(60),coverUrl:image,pinned:z.boolean(),recommended:z.boolean(),publicGuide:z.boolean().default(false)});
 const expiry=text(10).refine(s=>!s||/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s,'请选择有效的截止日期');
 const settings=z.object({title:text(160).min(2),description:text(500),eyebrow:text(60).default(COMMUNITY_SETTINGS.eyebrow),tagline:text(500).default(COMMUNITY_SETTINGS.tagline),heroImage:image.default(''),groupTitle:text(80).min(2),groupDescription:text(500),groupInstructions:text(500).default(COMMUNITY_SETTINGS.groupInstructions),groupExpiresAt:expiry.default(''),qrUrl:image,groupEnabled:z.boolean(),groupAudience:z.enum(['entitled','signed-in']),resourceIds:z.array(z.number().int().positive()).max(8).refine(a=>new Set(a).size===a.length)});
 const fail=(res,message,status=400)=>res.status(status).json({error:message});
 const record=id=>row('SELECT * FROM community_records WHERE id=?',[id]);
-const adminView=r=>({...r,draft:JSON.parse(r.draft_json),published:Boolean(r.published_json),draft_json:undefined,published_json:undefined});
-const publicArticle=r=>({id:r.id,...JSON.parse(r.published_json),publishedAt:r.published_at});
+const adminView=r=>{
+  const snapshot=r.kind==='article'&&r.published_json?JSON.parse(r.published_json):null;
+  return {...r,draft:JSON.parse(r.draft_json),published:Boolean(r.published_json),
+    publishedGuide:snapshot?.publicGuide===true, draft_json:undefined,published_json:undefined};
+};
+const publicArticle=r=>{
+  const {publicGuide,...article}=JSON.parse(r.published_json);
+  return {id:r.id,...article,publishedAt:r.published_at};
+};
 function transaction(fn){db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}
 
 export function communityRouter(){
@@ -44,10 +51,22 @@ export function communityRouter(){
     const kind=old?.kind||req.body.kind;if(!['article','settings'].includes(kind))return fail(res,'内容类型无效');
     const parsed=(kind==='article'?article:settings).safeParse(req.body.draft);if(!parsed.success)return fail(res,parsed.error.issues.map(i=>i.message).join('；'));
     if((kind==='article'?[parsed.data.coverUrl]:[parsed.data.qrUrl,parsed.data.heroImage]).some(url=>!validCommunityImage(url)))return fail(res,'图片不存在或格式不支持，请上传 5MB 以内的 PNG、JPEG、WebP 图片');
-    if(!old&&kind==='settings'&&row("SELECT id FROM community_records WHERE kind='settings'"))return fail(res,'社区设置已存在，请重新加载',409);
     if(kind==='settings'&&parsed.data.resourceIds.some(id=>!row('SELECT id FROM content_items WHERE id=?',[id])))return fail(res,'推荐资料不存在');
-    const id=transaction(()=>{let id=old?.id;const payload=JSON.stringify(parsed.data);if(old)run("UPDATE community_records SET draft_json=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=?",[payload,id]);else id=Number(run('INSERT INTO community_records(kind,draft_json) VALUES(?,?)',[kind,payload]).lastInsertRowid);run('INSERT INTO cms_audit(actor_id,entity,entity_id,title,status,action) VALUES(?,?,?,?,?,?)',[req.user.id,'community',id,parsed.data.title,'draft','save']);return id;});
-    res.status(old?200:201).json({item:adminView(record(id))});
+    const item=transaction(()=>{
+      const payload=JSON.stringify(parsed.data);
+      let id=old?.id;
+      if(old){
+        const write=run("UPDATE community_records SET draft_json=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND version=?",[payload,id,old.version]);
+        if(!write.changes)return null;
+      }else{
+        if(kind==='settings'&&row("SELECT id FROM community_records WHERE kind='settings'"))return null;
+        id=Number(run('INSERT INTO community_records(kind,draft_json) VALUES(?,?)',[kind,payload]).lastInsertRowid);
+      }
+      run('INSERT INTO cms_audit(actor_id,entity,entity_id,title,status,action) VALUES(?,?,?,?,?,?)',[req.user.id,'community',id,parsed.data.title,'draft','save']);
+      return adminView(record(id));
+    });
+    if(!item)return fail(res,old?'内容已被修改，请重新加载；没有覆盖其他修改。':'社区设置已存在，请重新加载',409);
+    res.status(old?200:201).json({item});
   };
   router.post('/admin/community',save);router.put('/admin/community/:id',save);
   router.post('/admin/community/:id/:action',(req,res)=>{
@@ -55,13 +74,28 @@ export function communityRouter(){
     if(!['publish','archive','restore'].includes(action))return fail(res,'操作不存在',404);
     if(req.headers['if-match']!==String(r.version))return fail(res,'内容已被修改，请重新加载',409);
     const draft=JSON.parse(r.draft_json);
+    // Restore reopens the last publication, never a newer, unreviewed draft.
+    const target=action==='publish'?draft:action==='restore'&&r.published_json?JSON.parse(r.published_json):null;
+    if(r.kind==='article'&&target?.publicGuide===true){
+      const issue=publicGuideIssue(target);
+      if(issue)return fail(res,issue);
+      if(req.body?.confirmPublicGuide!==true)return fail(res,'请确认允许所有访客阅读并允许搜索引擎收录此学习指南。');
+    }
     if(action==='publish'&&(r.kind==='article'?[draft.coverUrl]:[draft.qrUrl,draft.heroImage]).some(url=>!validCommunityImage(url)))return fail(res,'配图文件不可用，请重新上传后保存草稿');
     if(action==='publish'&&r.kind==='settings'&&draft.groupEnabled&&!draft.qrUrl)return fail(res,'启用微信群前请配置真实二维码');
-    transaction(()=>{
-      if(action==='publish'){run("UPDATE community_records SET published_json=draft_json,archived=0,version=version+1,published_at=COALESCE(published_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),updated_at=CURRENT_TIMESTAMP WHERE id=?",[r.id]);run('INSERT INTO community_history(record_id,payload,actor_id) VALUES(?,?,?)',[r.id,r.draft_json,req.user.id]);}
-      else run('UPDATE community_records SET archived=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=?',[action==='archive'?1:0,r.id]);
+    const item=transaction(()=>{
+      // Another process could have saved a different draft while this request
+      // was waiting for SQLite's write lock. Publish only the reviewed version.
+      const write=action==='publish'
+        ?run("UPDATE community_records SET published_json=draft_json,archived=0,version=version+1,published_at=COALESCE(published_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),updated_at=CURRENT_TIMESTAMP WHERE id=? AND version=?",[r.id,r.version])
+        :run('UPDATE community_records SET archived=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND version=?',[action==='archive'?1:0,r.id,r.version]);
+      if(!write.changes)return null;
+      if(action==='publish')run('INSERT INTO community_history(record_id,payload,actor_id) VALUES(?,?,?)',[r.id,r.draft_json,req.user.id]);
       run('INSERT INTO cms_audit(actor_id,entity,entity_id,title,status,action) VALUES(?,?,?,?,?,?)',[req.user.id,'community',r.id,draft.title,action==='archive'?'archived':action==='publish'?'published':'draft',action]);
-    });res.json({item:adminView(record(r.id))});
+      return adminView(record(r.id));
+    });
+    if(!item)return fail(res,'内容已被修改，请重新加载',409);
+    res.json({item});
   });
   router.get('/admin/community/:id/history',(req,res)=>res.json({items:rows('SELECT id,payload,created_at FROM community_history WHERE record_id=? ORDER BY id DESC LIMIT 30',[Number(req.params.id)]).map(({payload,...r})=>({...r,draft:JSON.parse(payload)}))}));
   return router;

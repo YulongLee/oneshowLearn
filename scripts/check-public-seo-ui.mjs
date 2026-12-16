@@ -4,6 +4,7 @@ import {mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {guideLibrary} from '../server/guide-library.mjs';
 
 export function seoRequestAllowed(url,method,base) {
   if(!['GET','HEAD'].includes(method))return false;
@@ -167,6 +168,33 @@ export async function checkPublicSeoUi() {
     noJs=await context(false);const p=await noJs.newPage();
     await p.goto(base+'/');const initial=await metadata(p,{canonical:origin+'/',indexed:true,label:'no-JS homepage'});equal(initial.h1,[authored.title],'real CMS heading visible without JavaScript');check((await p.locator('body').innerText()).includes('Cody老师'),'instructor visible without JavaScript');equal(await p.locator('.sales-price-slot strong').innerText(),'¥499','actual current price visible without JavaScript');check((await p.locator('.sales-saving').innerText()).includes('¥4,500'),'genuine current savings visible without JavaScript');equal(await p.locator('.sales-phase').count(),5,'same actual five-phase roadmap without JavaScript');check(await p.locator('a[href="/paths"]').count()>0,'actual course-route destination is crawlable');check(await p.locator('a[href^="/learn/seo-public-course/lessons/"]').count()>0,'actual authorized preview is a crawlable deep link');
     for(const width of [320,390,768,1180,1440,1920,2560]) {await p.setViewportSize({width,height:1000});check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no-JS homepage fits '+width);check(await p.locator('h1').isVisible(),'no-JS H1 visible '+width);if([390,1440].includes(width)){await decodeImages(p,'.sales-page img');await p.screenshot({path:path.join(out,'homepage-no-js-'+width+'-top.png')});await p.screenshot({path:path.join(out,'homepage-no-js-'+width+'.png'),fullPage:true});}}
+    await p.locator('.reading-links a[href="/guides"]').click();
+    equal(p.url(),base+'/guides','homepage links to real guide library with scripts disabled');
+    for(const guide of [null,...guideLibrary]){
+      const route=guide?'/guides/'+guide.slug:'/guides';
+      if(guide){
+        const response=await p.goto(base+route);
+        equal(response.status(),200,'published guide status '+route);
+      }
+      const d=await metadata(p,{canonical:origin+route,indexed:true,label:'no-JS '+route});
+      equal(d.h1,[guide?.title||'AI 产品实战指南'],'single visible topic heading '+route);
+      const structured=graph(d.json);
+      check(structured.some(n=>safeTypes(n).includes('BreadcrumbList')),'guide breadcrumb '+route);
+      if(guide){
+        check(structured.some(n=>safeTypes(n).includes('Article')&&n.headline===guide.title),'article matches visible topic '+route);
+        check((await p.locator('article .body').innerText()).trim().length>300,'substantive server-rendered article '+route);
+        equal(await p.locator('.related .entry').count(),2,'related reading '+route);
+      }else{
+        for(const {slug} of guideLibrary)equal(await p.locator('.entry[href="/guides/'+slug+'"]').count(),1,'native directory link '+slug);
+      }
+      equal(await p.locator('script:not([type="application/ld+json"])').count(),0,'no client scripts '+route);
+      for(const width of [320,390,768,1440,2560]){
+        await p.setViewportSize({width,height:1000});
+        check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'guide fits '+width+' '+route);
+        if((!guide||guide.slug==='codex-workflow')&&[390,1440].includes(width))await p.screenshot({path:path.join(out,(guide?.slug||'guides')+'-'+width+'.png'),fullPage:true});
+      }
+    }
+    await p.setViewportSize({width:1440,height:1000});
     for(const route of privateRoutes) {const response=await p.goto(base+route);equal(response.status(),200,'known private/legal shell remains available '+route);const d=await metadata(p,{indexed:false,label:'private/legal '+route});check(!graph(d.json).some(n=>safeTypes(n).includes('Course')||safeTypes(n).includes('Product')),'private/legal route has no inherited course schema '+route);check(!(await p.locator('body').innerText()).includes(privateMarker),'private shell excludes stored content '+route);}
     for(const slug of ['seo-public-course','seo-other-course']) {await p.goto(base+'/course-offer?course='+slug);const d=await metadata(p,{canonical:origin+'/course-offer?course='+slug,indexed:true,label:'no-JS course '+slug}),title=slug==='seo-public-course'?'SEO公开课程':'SEO另一门公开课程';equal(d.h1,[title],'one H1 exactly matches actual selected course '+slug);equal(await p.locator('.co-purchase h2').innerText(),title,'actual selected course body '+slug);check(await p.locator('.co-curriculum h3').count()>0,'actual course directory visible without JavaScript '+slug);check(!await p.locator('body').innerText().then(t=>t.includes(privateMarker)),'locked materials not rendered '+slug);check(graph(d.json).some(n=>safeTypes(n).includes('Course')),'actual course structured data '+slug);check(!JSON.stringify(d.json).includes('aggregateRating')&&!JSON.stringify(d.json).includes('reviewCount'),'no invented ratings/reviews '+slug);equal(await p.locator('.co-layout').evaluate(e=>getComputedStyle(e).display),'grid','server includes actual CourseOffer styles without JavaScript '+slug);for(const width of [320,390,768,1180,1440,2560]){await p.setViewportSize({width,height:1000});check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no-JS course fits '+slug+' '+width);}await p.setViewportSize({width:1440,height:1000});await decodeImages(p,'.co-site img');await p.screenshot({path:path.join(out,slug+'-no-js-1440-top.png')});await p.screenshot({path:path.join(out,slug+'-no-js-1440.png'),fullPage:true});}
     await p.goto(base+'/course-offer?course=seo-public-course&utm_source=test');await metadata(p,{canonical:origin+'/course-offer?course=seo-public-course',indexed:true,label:'cleaned course tracking query'});

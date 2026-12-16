@@ -1,4 +1,6 @@
-import {renderToString} from 'react-dom/server';
+import {renderToStaticMarkup,renderToString} from 'react-dom/server';
+import {PublicGuides} from './PublicGuides.jsx';
+export {default as guideStyles} from './guides.css?inline';
 import {Suspense} from 'react';
 import {PublicHomepage} from './PublicHomepage.jsx';
 import CourseOffer from './CourseOffer.jsx';
@@ -10,6 +12,7 @@ export const publicLogo=symbol;
 
 // Only the anonymous public bootstrap is passed here; no learner model or token.
 export function renderPublicPage(bootstrap) {
+  if(bootstrap?.kind==='guide'||bootstrap?.kind==='guides')return renderToStaticMarkup(<PublicGuides {...bootstrap}/>);
   if(bootstrap?.kind==='home')return renderToString(<Suspense fallback={<p role="status">正在加载页面…</p>}><PublicHomepage navigate={()=>{}} initialData={bootstrap}/></Suspense>);
   if(bootstrap?.kind==='course')return renderToString(<CourseOffer model={{user:null,refresh(){}}} navigate={()=>{}} initialData={bootstrap}/>);
   throw new Error('Unsupported public rendering kind');

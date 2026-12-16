@@ -11,6 +11,11 @@
 .sales-page em { color:var(--violet); font-style:normal; }
 .sales-page p { color:var(--muted); }
 .sales-container { width:var(--home-width); margin-inline:auto; min-width:0; }
+.sales-page .reading-links { display:flex; flex-wrap:wrap; gap:4px clamp(18px,3vw,44px); align-items:center; padding-block:8px 24px; border-bottom:1px solid var(--home-rule,#e4e2ef); }
+.sales-page .reading-links a { display:inline-flex; align-items:center; gap:8px; min-height:44px; font-size:15px; color:var(--home-text,#394058); }
+.sales-page .reading-links a:first-child { font-weight:600; font-size:17px; color:var(--violet); margin-right:auto; }
+.sales-page .reading-links a:hover { text-decoration:underline; text-underline-offset:5px; color:var(--violet); }
+@media(max-width:760px) { .sales-page .reading-links { display:grid; gap:0; padding-top:0; } }
 .sales-nav { width:var(--home-width); min-height:76px; margin:auto; display:flex; align-items:center; gap:28px; position:relative; z-index:10; }
 .sales-page .sales-brand { display:flex; align-items:center; gap:9px; padding:0; flex-shrink:0; }
 .sales-nav .osl-brand-copy .osl-brand-tagline { display:none; }

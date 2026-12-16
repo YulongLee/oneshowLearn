@@ -26,7 +26,15 @@ export function describePublicRoute(input,origin=PUBLIC_ORIGIN){
   const u=new URL(raw,origin),pathname=u.pathname.replace(/\/$/,'')||'/';
   if(/^\/(?:api|uploads|assets)(?:\/|$)/.test(pathname)||/\.(?:js|css|map|png|jpe?g|webp|svg|ico|woff2?|pdf|pptx?|mp4|zip)$/i.test(pathname))return {kind:'excluded',origin};
   if(['/robots.txt','/sitemap.xml','/llms.txt'].includes(pathname))return {kind:pathname.slice(1),status:200,indexable:false,origin};
-  if(pathname==='/')return {kind:'home',status:200,indexable:true,origin,canonical:origin+'/',title:'OneShowLearn｜AI 产品实战学习与 AI OPC 课程',description:'OneShowLearn 由 OneShowAiLab 出品，围绕产品机会、AI 开发、上线、商业化与运营增长，系统学习把想法变成产品的方法。'};
+  if(pathname==='/')return {kind:'home',status:200,indexable:true,origin,canonical:origin+'/',title:'AI 产品开发实战课程：从需求验证到上线与增长｜OneShowLearn',description:'想独立做出一款 AI 产品？跟着 Cody 老师学习如何选题、用 Codex 开发 MVP、部署上线、接入支付和找到第一批用户。查看 AI OPC 课程路线与公开实战指南。'};
+  if(pathname==='/guides'||pathname.startsWith('/guides/')){
+    const slug=pathname.slice('/guides/'.length);
+    if(pathname==='/guides'||(slug.length<=100&&slugPattern.test(slug))){
+      return {kind:slug?'guide':'guides',slug,status:200,indexable:true,origin,canonical:origin+pathname,
+        title:'AI 产品实战指南：独立开发者的项目练习｜OneShowLearn',
+        description:'从一个 AI 面试复盘助手出发，逐步练习选题、验证需求、用 Codex 开发、上线验收、定价和获客。每篇指南都能独立阅读，包含具体示例和检查方法。'};
+    }
+  }
   if(pathname==='/course-offer'){
     const slugs=u.searchParams.getAll('course'),slug=slugs[0]||null;
     if(slugs.length>1||slug!==null&&(!slugPattern.test(slug)||slug.length>100))return {kind:'missing',status:404,indexable:false,origin,title:'课程未找到 · OneShowLearn'};
@@ -46,9 +54,10 @@ export function documentMetadata(route,data,assets={}){
   if(route.kind==='course'&&!data?.course?.pack){meta.indexable=false;meta.robots=PRIVATE_ROBOTS;}
   if(route.kind==='course'&&data?.slug){
     meta.canonical=route.origin+publicCoursePath(data.slug);
-    meta.title=plainText(data.course?.pack?.title,95)+'｜课程介绍与目录 · OneShowLearn';
+    meta.title=plainText(data.course?.pack?.title,95)+'｜课程目录、试听与价格 · OneShowLearn';
     // The title/description refer to the visible catalogue, not undisclosed paid material.
-    meta.description=plainText(`${data.course?.pack?.title||'课程'}：查看已发布章节与试听入口，学习服务和价格以当前页面为准。${data.course?.lessons?.some(l=>l.is_demo_media)?'当前演示内容与正式交付状态见课程说明。':''}`);
+    const intro=data.slug==='ai-opc-product-company'?'从独立开发者的实际任务出发，练习需求验证、AI 编程、产品上线与商业化。':'';
+    meta.description=plainText(`${data.course?.pack?.title||'课程'}：${intro}查看已发布章节与试听入口，学习服务和价格以当前页面为准。${data.course?.lessons?.some(l=>l.is_demo_media)?'当前演示内容与正式交付状态见课程说明。':''}`);
   }
   if(!meta.indexable){delete meta.canonical;return meta;}
   if(/^\/assets\/[\w.-]+\.(?:webp|png|jpe?g)$/.test(assets.image||''))meta.image=route.origin+assets.image;
@@ -68,7 +77,7 @@ export function documentMetadata(route,data,assets={}){
 export function metadataHtml(meta){
   const esc=escapeHtml;
   return `<meta name="public-origin" content="${esc(meta.origin)}"/><title>${esc(meta.title)}</title><meta name="description" content="${esc(meta.description||'OneShowLearn AI 产品实战学习平台。')}"/><meta name="robots" content="${esc(meta.robots)}"/>`+
-    (meta.canonical?`<link rel="canonical" href="${esc(meta.canonical)}"/><meta property="og:type" content="website"/><meta property="og:locale" content="zh_CN"/><meta property="og:site_name" content="OneShowLearn"/><meta property="og:title" content="${esc(meta.title)}"/><meta property="og:description" content="${esc(meta.description)}"/><meta property="og:url" content="${esc(meta.canonical)}"/><meta name="twitter:card" content="summary"/><meta name="twitter:title" content="${esc(meta.title)}"/><meta name="twitter:description" content="${esc(meta.description)}"/>`:'')+
+    (meta.canonical?`<link rel="canonical" href="${esc(meta.canonical)}"/><meta property="og:type" content="${meta.ogType==='article'?'article':'website'}"/><meta property="og:locale" content="zh_CN"/><meta property="og:site_name" content="OneShowLearn"/><meta property="og:title" content="${esc(meta.title)}"/><meta property="og:description" content="${esc(meta.description)}"/><meta property="og:url" content="${esc(meta.canonical)}"/><meta name="twitter:card" content="summary"/><meta name="twitter:title" content="${esc(meta.title)}"/><meta name="twitter:description" content="${esc(meta.description)}"/>`:'')+
     (meta.image?`<meta name="public-share-image" content="${esc(meta.image)}"/><meta property="og:image" content="${esc(meta.image)}"/><meta name="twitter:image" content="${esc(meta.image)}"/>`:'')+
     (meta.schema?`<script id="public-schema" type="application/ld+json">${safeJson(meta.schema)}</script>`:'');
 }

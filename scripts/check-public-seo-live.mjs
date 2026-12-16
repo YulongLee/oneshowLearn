@@ -8,6 +8,7 @@ import {seoJsonBlocks,seoRequestAllowed} from './check-public-seo-ui.mjs';
 import {homepageCourse,homepageDiscount,homepagePresentation,homepagePreviewText} from '../src/homepage-model.js';
 import {offerMoney} from '../src/course-offer-model.js';
 import {currentPublicCopy} from '../server/site-defaults.mjs';
+import {guideLibrary} from '../server/guide-library.mjs';
 
 const options={};
 for(let index=2;index<process.argv.length;index+=2){const flag=process.argv[index],value=process.argv[index+1];assert.ok(['--origin','--public-origin','--output'].includes(flag)&&value&&!Object.hasOwn(options,flag),'Only explicit origin/public-origin/output option pairs are accepted');options[flag]=value;}
@@ -55,7 +56,24 @@ const robots=await request('/robots.txt'),sitemap=await request('/sitemap.xml'),
 for(const [name,result,mime] of [['robots',robots,'text/plain'],['sitemap',sitemap,'xml'],['llms',llms,'text/plain']]){equal(result.response.status,200,name+' real response status');check((result.response.headers.get('content-type')||'').includes(mime),name+' actual MIME');check(!/public-bootstrap|<div id="root"/.test(result.text),name+' is never an SPA fallback');}
 check(robots.text.includes('Sitemap: '+publicOrigin+'/sitemap.xml'),'robots uses the actual canonical sitemap origin');
 const locations=[...sitemap.text.matchAll(/<loc>([^<]*)<\/loc>/g)].map(match=>match[1].replaceAll('&amp;','&'));
-equal(locations.length,new Set(locations).size,'sitemap locations are unique');equal([...locations].sort(),[publicOrigin+'/',...slugs.map(slug=>publicOrigin+'/course-offer?course='+encodeURIComponent(slug))].sort(),'sitemap equals the actual published course catalogue plus homepage');
+const guideIndex=await request('/guides'),guideRoot=publicOrigin+'/guides';
+equal(guideIndex.response.status,200,'guide library status');
+check(/no-store/i.test(guideIndex.response.headers.get('cache-control')||''),'guide publications stay uncached');
+const guideGraph=graph(seoJsonBlocks(guideIndex.text,{type:'application/ld+json'}));
+check(!forbidKeys(guideGraph)&&!guideIndex.text.includes('public-bootstrap'),'no account keys or app bootstrap on public guides');
+const items=guideGraph.find(node=>node['@type']==='ItemList')?.itemListElement;
+check(Array.isArray(items),'guide library exposes an ordered list');
+const guideUrls=items.map(item=>item.url);
+equal(guideUrls.slice(0,guideLibrary.length),guideLibrary.map(item=>guideRoot+'/'+item.slug),'exact editorial series');
+for(const url of guideUrls.slice(guideLibrary.length)){
+  check(url.startsWith(guideRoot+'/article-')&&/^[1-9]\d*$/.test(url.slice((guideRoot+'/article-').length)),'only canonical CMS guide URLs');
+}
+for(const url of [guideRoot,...guideUrls]){
+  check(llms.text.includes(']('+url+')'),'guide has a matching AI navigation link '+url);
+  check(homeRaw.text.includes('href="/guides"')&&guideIndex.text.includes('href="'+url.slice(publicOrigin.length)+'"'),'visible guide discovery link '+url);
+}
+equal(locations.length,new Set(locations).size,'sitemap locations are unique');
+equal([...locations].sort(),[publicOrigin+'/',...slugs.map(slug=>publicOrigin+'/course-offer?course='+encodeURIComponent(slug)),guideRoot,...guideUrls].sort(),'sitemap equals homepage, published courses and visible guides');
 check(llms.text.includes('OneShowAiLab')&&llms.text.includes('Cody老师'),'AI-readable navigation retains actual brand and instructor');for(const slug of slugs){const title=String(catalog.items.find(item=>item.slug===slug).title).replace(/[\[\]<>\r\n]/g,' ');check(llms.text.includes('['+title+']('+publicOrigin+'/course-offer?course='+encodeURIComponent(slug)+')'),'AI-readable navigation includes real published course name and URL '+slug);}
 const absent='seo-release-unpublished-'+randomBytes(8).toString('hex');
 for(const route of ['/seo-release-unknown-'+randomBytes(8).toString('hex'),'/course-offer?course='+absent,'/api/seo-release-unknown','/assets/seo-release-unknown.js','/uploads/seo-release-unknown.html']){const result=await request(route);equal(result.response.status,404,'real unknown route stays 404 '+new URL(route,base).pathname);check(!result.text.includes('public-bootstrap'),'unknown route never serializes a public bootstrap');}

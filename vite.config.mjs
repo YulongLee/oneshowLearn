@@ -15,6 +15,8 @@ export default defineConfig({
     host: "0.0.0.0",
     allowedHosts: ["terminal.local"],
     proxy: {
+      "^/guides(?:/|[?]|$)": `http://127.0.0.1:${apiPort}`,
+      "^/(?:sitemap\\.xml|llms\\.txt|robots\\.txt)$": `http://127.0.0.1:${apiPort}`,
       "/api": `http://127.0.0.1:${apiPort}`,
       "/uploads": `http://127.0.0.1:${apiPort}`,
     },

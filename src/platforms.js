@@ -23,7 +23,7 @@ export function safeLoginReturn(value,platform='user',user) {
     if(/[\\\x00-\x20]/.test(path)||path.startsWith('//'))return null;
     if(/(?:^|\/)(?:login|register|forgot-password)(?:\/|$)/.test(path)||path.startsWith('/api/'))return null;
     if(path.startsWith('/admin')&&(platform!=='admin'||!canManage(user)))return null;
-    if(platform==='admin'&&!path.startsWith('/admin'))return null;
+    if(platform==='admin'&&!/^\/admin(?:\/[a-z0-9-]+)?\/?$/.test(url.pathname))return null;
     return url.pathname+url.search+url.hash;
   }catch{return null;}
 }

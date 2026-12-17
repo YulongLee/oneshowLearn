@@ -1,3 +1,5 @@
+import {resolveNavigation} from './admin-origin.js';
+
 // Existing synchronous admin guards remain authoritative. Learning writers may
 // register deferred work; no route is committed until every writer is clean.
 export async function prepareNavigation(target = window, onSaving = () => {}) {
@@ -36,11 +38,18 @@ export function createRouteNavigation(target, onRoute, onStatus) {
         index = Number.isInteger(target.history.state?.[key]) ? target.history.state[key] : index;
         currentUrl = target.location.pathname + target.location.search + target.location.hash;
       } else {
-        if (chosen.url !== currentUrl) {
-          index++;
-          target.history.pushState({[key]: index}, '', chosen.url);
+        const nextUrl = resolveNavigation(target.location, chosen.url);
+        if (!nextUrl || nextUrl.document) {
+          busy = false; destination = null; onStatus('');
+          if (!nextUrl) return false;
+          target.location.assign(nextUrl.document);
+          return true;
         }
-        currentUrl = chosen.url;
+        if (nextUrl.path !== currentUrl) {
+          index++;
+          target.history.pushState({[key]: index}, '', nextUrl.path);
+        }
+        currentUrl = nextUrl.path;
       }
       onRoute(target.location.pathname || '/');
       target.dispatchEvent(new CustomEvent('oneshowlearn:route-change'));

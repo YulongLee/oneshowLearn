@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, CheckCircle, EnvelopeSimple, DeviceMobile, LockKey, Eye, EyeSlash, X } from "@phosphor-icons/react";
 import { api, getToken, setToken } from "./api.js";
 import { canManage, completeLogin, getPlatform } from "./platforms.js";
+import {adminLoginTarget} from './admin-origin.js';
 import { ExternalLogin } from './ExternalLogin.jsx';
 import { AuthShowcase } from './AuthShowcase.jsx';
 
@@ -25,7 +26,10 @@ export function UserAuthCard({ navigate, onSuccess, onClose, initialMode = "logi
   useEffect(() => { if (!countdown) return; const timer = window.setInterval(() => setCountdown((value) => Math.max(0, value - 1)), 1000); return () => window.clearInterval(timer); }, [countdown]);
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const switchMode = (next) => { setMode(next); setError(""); setNotice(""); setShowPassword(false); update("code", ""); };
-  const complete = (result) => completeLogin(result, { platform, saveToken: setToken, onSuccess, navigate,returnTo:new URLSearchParams(window.location.search).get('returnTo') });
+  const complete = (result) => completeLogin(result, {
+    platform, saveToken: setToken, onSuccess, navigate,returnTo:new URLSearchParams(window.location.search).get('returnTo')
+      ?? (isAdmin ? adminLoginTarget(window.location) : null)
+  });
   const requestCode = async (reset = false) => {
     const data = await api(reset ? "/auth/password/request-code" : "/auth/register/request-code", {
       method: "POST", body: JSON.stringify(reset ? { email: form.email } : { name: form.name, email: form.email, password: form.password }),

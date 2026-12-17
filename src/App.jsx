@@ -1,7 +1,8 @@
 import {createRouteNavigation} from './navigation-save.js';
+import {applicationPath} from './admin-origin.js';
 import {recordRoute} from './telemetry.js';
 import { courseLearningPath, learningSlug } from "./course-reader-model.js";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -262,7 +263,7 @@ function useRoute() {
     navigation.current = createRouteNavigation(window, setRoute, setNavigationStatus);
     return () => navigation.current?.dispose();
   }, []);
-  return [route, next => navigation.current?.navigate(next), navigationStatus];
+  return [applicationPath(window.location.origin, route), next => navigation.current?.navigate(next), navigationStatus];
 }
 
 function Toast({ text }) {
@@ -818,6 +819,10 @@ function LearnerWorkspace({ route: rawRoute, navigate, notify }) {
 
 export function App({publicBootstrap=null}) {
   const [route, navigate, navigationStatus] = useRoute();
+  // A sign-in on the admin root or a deep link can leave the URL unchanged.
+  const hasAdminSession = useSyncExternalStore(
+    subscribeToSession, () => route.startsWith('/admin') && !!getToken(), () => false,
+  );
   const [toast, setToast] = useState("");
   const notify = (text) => setToast(text);
   useEffect(() => {
@@ -853,6 +858,8 @@ export function App({publicBootstrap=null}) {
     content = (
       <AuthPage navigate={navigate} platform="admin" initialMode="forgot" />
     );
+  else if (route.startsWith("/admin") && !hasAdminSession)
+    content = <AdminLogin navigate={navigate} />;
   else if (route === "/admin/account")
     content = (
       <AccountPage
@@ -862,8 +869,6 @@ export function App({publicBootstrap=null}) {
       />
     );
   else if (route.startsWith("/admin")) {
-    if (!getToken()) content = <AdminLogin navigate={navigate} />;
-    else {
       const adminPage =
         route === '/admin/service' ? <AdminService/> : route === '/admin/support' ? <AdminSupport/> : route === "/admin/community" ? (
           <AdminCommunity />
@@ -919,7 +924,6 @@ export function App({publicBootstrap=null}) {
           <Suspense fallback={<p role="status">正在加载管理页面…</p>}>{route === "/admin/learning" ? <AdminLearning /> : adminPage}</Suspense>
         </AdminShell>
       );
-    }
   } else
     content = (
       <LearnerWorkspace route={route} navigate={navigate} notify={notify} />

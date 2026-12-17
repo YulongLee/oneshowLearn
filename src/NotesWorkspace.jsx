@@ -17,7 +17,8 @@ const labels={personal:'个人笔记',course:'课程笔记',project:'项目笔�
 const icons={personal:FileText,course:BookOpen,project:Cube,learning:BookOpen};
 const videoTime=value=>`${Math.floor(value/60)}:${String(Math.floor(value%60)).padStart(2,'0')}`;
 export function NotesWorkspace({model,navigate,notify,query='',setQuery,guard}){
- const [learning,setLearning]=useState([]),[entry,setEntry]=useState({}),[loading,setLoading]=useState(false),[libraryError,setLibraryError]=useState(''),[total,setTotal]=useState(null);
+ // The account-keyed library has not finished its first fetch at mount.
+ const [learning,setLearning]=useState([]),[entry,setEntry]=useState({}),[loading,setLoading]=useState(Boolean(model.user)),[libraryError,setLibraryError]=useState(''),[total,setTotal]=useState(null);
  const [selected,setSelected]=useState(null),[draft,setDraft]=useState(null),[kind,setKind]=useState('all'),[tab,setTab]=useState('all'),[scope,setScope]=useState(''),[tag,setTag]=useState(''),[sort,setSort]=useState('modified'),[limit,setLimit]=useState(50);
  const [error,setError]=useState(''),[pending,setPending]=useState(null),[focus,setFocus]=useState(false),[preview,setPreview]=useState(false),[mobileReader,setMobileReader]=useState(false),[busy,setBusy]=useState(false),[recoverable,setRecoverable]=useState(null),[draftStatus,setDraftStatus]=useState('');
  const [templatesExpanded,setTemplatesExpanded]=useState(null);

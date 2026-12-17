@@ -811,7 +811,9 @@ function LearnerWorkspace({ route: rawRoute, navigate, notify }) {
           return <WorkspacePages route={route} {...props} />;
         return <NotFound navigate={go}/>;
         };
-        return <RouteLoadBoundary resetKey={route}><Suspense fallback={<p role="status">正在加载页面…</p>}>{renderPage()}</Suspense></RouteLoadBoundary>;
+        // Drop hidden settings when leaving the account page, even if the next
+        // chunk suspends. A quick return must read the new section/logout intent.
+        return <RouteLoadBoundary resetKey={route}><Suspense key={route === '/account' ? 'account' : 'workspace'} fallback={<p role="status">正在加载页面…</p>}>{renderPage()}</Suspense></RouteLoadBoundary>;
       }}
     </WorkspaceShell>
   );

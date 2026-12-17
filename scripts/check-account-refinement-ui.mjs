@@ -66,6 +66,26 @@ try{
   const startChecks=checks,mc=await context(owner),mp=await mc.newPage();await mp.goto(base+'/account');await ready(mp);
   const openMenu=async page=>{await page.locator('.ws-profile').click();await page.locator('.ws-user-menu').waitFor();};
   const menuButton=(page,label)=>page.locator('.ws-user-menu').getByRole('button',{name:label,exact:true});
+  // A slow help chunk must not let the previous settings tab swallow a logout request.
+  const slow=await context(owner), pending=await slow.newPage();
+  const release=Promise.withResolvers();
+  await pending.route(base+'/assets/ServiceCenter-*.js',async route=>{
+    await release.promise;
+    await route.continue();
+  });
+  try {
+    await pending.goto(base+'/account?section=orders');
+    await pending.getByRole('heading',{name:'还没有订单',exact:true}).waitFor();
+    const helpRequest=pending.waitForRequest(base+'/assets/ServiceCenter-*.js');
+    await openMenu(pending);await menuButton(pending,'帮助与售后').click();
+    await pending.waitForURL(base+'/support');
+    await helpRequest;
+    await openMenu(pending);await menuButton(pending,'退出登录').click();
+    await pending.waitForURL(base+'/account?section=security&confirmLogout=current');
+    await pending.getByRole('heading',{name:'退出当前浏览器？',exact:true}).waitFor();
+    await pending.getByRole('button',{name:'取消',exact:true}).click();
+    check(await pending.evaluate(()=>Boolean(localStorage.getItem('oneshowlearn_token'))),'logout while help loads still requires confirmation');
+  } finally { release.resolve(); await pending.unrouteAll({behavior:'wait'}); await slow.close(); }
   await openMenu(mp);
   check(await mp.locator('.ws-user-menu-identity strong').innerText()===profileFor(owner.id).name,'actual menu identity');
   check(await menuButton(mp,'账号设置').count()===1&&await menuButton(mp,'退出登录').count()===1,'distinct settings/logout');

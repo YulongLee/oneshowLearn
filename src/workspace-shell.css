@@ -109,6 +109,8 @@ html:has(.ws-unified-layout) { scrollbar-gutter:stable; }
 }
 @media(max-width:1000px) {
   .ws-sidebar-frame { display:contents; }
+  /* Hide the desktop handle before the matchMedia listener unmounts it. */
+  .ws-sidebar-resize { display:none; }
   .ws-desktop-nav-controls { display:none; }
   .ws-layout.ws-unified-layout { grid-template-columns:minmax(0,1fr); }
   .ws-unified-layout .ws-sidebar-frame .ws-sidebar { display:none; position:fixed; inset:0 auto 0 0; width:228px; height:100dvh; transform:translateX(-100%); }

@@ -112,6 +112,21 @@ try{
   await hover.focus();await p.keyboard.press('Tab');await p.keyboard.press('Shift+Tab');
   check(await hover.evaluate(e=>e===document.activeElement&&getComputedStyle(e).outlineStyle!=='none'&&parseFloat(getComputedStyle(e).outlineWidth)>=2),'keyboard focus visible');
   equal(await geometry(hover),before,'keyboard focus never shifts layout');
+  // Model the first mobile layout while React still has the desktop handle mounted.
+  const desktopSize = p.viewportSize();
+  const desktopHandle = await separator(p).evaluate(el => el.className);
+  await p.setViewportSize({width:390,height:1100});
+  const fitsBeforeUnmount = await p.locator('.ws-sidebar-frame').evaluate((frame, className) => {
+    const handle = document.createElement('div');
+    handle.className = className;
+    frame.append(handle);
+    try {
+      return getComputedStyle(handle).display === 'none' && document.documentElement.scrollWidth <= innerWidth + 1;
+    } finally { handle.remove(); }
+  }, desktopHandle);
+  check(fitsBeforeUnmount, '390px layout hides the desktop handle before unmount without overflow');
+  await p.setViewportSize(desktopSize);
+  await separator(p).waitFor();
   for(const viewport of widths){
     await p.setViewportSize({width:viewport,height:1100});await p.waitForTimeout(80);await fit(p,String(viewport));
     if(viewport<=1000){await p.getByRole('button',{name:'打开工作空间导航'}).click();check(Math.abs((await sidebar(p).boundingBox()).width-228)<1,'fixed 228px mobile drawer '+viewport);check(await separator(p).count()===0,'no mobile resize handle '+viewport);await typography(p,'drawer '+viewport);await p.getByRole('button',{name:'关闭侧边导航'}).last().click();check(!await sidebar(p).isVisible(),'drawer closes '+viewport);}

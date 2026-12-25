@@ -1,0 +1,100 @@
+/* Teaching controls stay inside the admin surfaces. */
+.teaching-links,
+.teaching-price,
+.teaching-notice,
+.teaching-course-price {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  overflow-wrap:anywhere;
+}
+.teaching-links > :is(div,span,h3),
+.teaching-price span,
+.teaching-notice > span {
+  flex:1 1 240px;
+  min-width:0;
+}
+.teaching-context,
+.teaching-note,
+.cms-page .teaching-check,
+.ls-admin .ls-entry-settings {
+  background:#fff;
+  border:1px solid #e4e2eb;
+  border-radius:12px;
+  padding:16px;
+  margin:16px 0;
+}
+.teaching-note {
+  border-left:4px solid #5b31c4;
+  line-height:1.6;
+}
+.teaching-context p,
+.teaching-note p,
+.teaching-readiness .teaching-links p,
+.ls-admin .ls-entry-settings p,
+.teaching-price,
+.cms-page .teaching-check p {
+  font-size:14px;
+  line-height:1.6;
+  color:#555368;
+  margin:4px 0;
+}
+.teaching-price,
+.ls-form p.teaching-save-hint {
+  border-top:1px solid #e4e2eb;
+  padding-top:12px;
+  margin:0;
+}
+.cms-dialog .teaching-price button,
+.teaching-links button,
+.cms-page .teaching-notice button,
+.cms-page .teaching-select button,
+.cms-page .teaching-catalog button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  color:#5b31c4;
+  background:white;
+  font:inherit;
+  font-weight:500;
+  border:1px solid #ded9ed;
+  padding:8px 12px;
+  min-height:40px;
+  border-radius:8px;
+  cursor:pointer;
+  max-width:100%;
+}
+.teaching-links button:is(:focus-visible,:hover),
+.cms-page .teaching-catalog button:hover {
+  background:#f5f2ff;
+  border-color:#b8a7e9;
+}
+.teaching-links button:focus-visible {outline:2px solid #5b31c4;outline-offset:4px}
+.cms-page .teaching-catalog article {overflow-wrap:anywhere;padding:20px;border-radius:12px}
+.teaching-catalog .teaching-course-price {justify-content:space-between}
+.cms-page .teaching-catalog footer button {flex:1 1 116px;font-size:14px!important}
+.cms-page .teaching-catalog small,
+.ls-admin .ls-admin-list small {color:#59576c;font-size:13px}
+.cms-page .teaching-check li {font-size:14px;color:#82511b}
+.cms-page .teaching-check li.ok {color:#176243}
+.teaching-check li > span {flex-shrink:0;font-weight:600}
+.teaching-readiness .teaching-links {margin-bottom:12px}
+.teaching-readiness .teaching-links h3 {margin:0}
+.ls-admin .ls-admin-list {grid-template-columns:repeat(auto-fit,minmax(min(100%,248px),1fr))}
+.ls-admin .ls-admin-list button {min-width:0;overflow-wrap:anywhere}
+.ls-admin .ls-entry-settings label,
+.ls-admin .ls-admin-filters input,
+.teaching-select select {min-width:0;max-width:100%}
+.ls-admin .ls-entry-settings label,
+.ls-admin .ls-admin-filters input {flex:1 1 212px}
+.ls-admin .ls-tabs > button[aria-pressed="true"] {background:#f4f1ff;color:#5b31c4}
+@media(max-width:600px){
+  .teaching-links > :is(div,span,h3) {flex-basis:100%}
+  .teaching-links > button {flex:1 1 auto}
+  .teaching-catalog .teaching-course-price {gap:4px}
+  .cms-page .teaching-catalog article {padding:16px}
+  .ls-form .ls-form-row {flex-wrap:wrap}
+  .ls-form .ls-form-row > label {min-width:min(100%,136px)}
+}

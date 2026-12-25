@@ -3,7 +3,8 @@ import {api} from './api.js';
 import {ContentEditor} from './AdminCms.jsx';
 import {AdminPagePreview} from './AdminPagePreview.jsx';
 import {PROJECT_CATEGORIES} from './project-model.js';
-import {HOME_CARDS} from '../server/homepage-cards.mjs';
+import {orderedWorkbenchProjects} from './workbench-carousel-model.js';
+import './admin-publishing.css';
 import './admin-cms.css';
 
 const stateLabels={draft:'草稿',published:'已发布',archived:'已归档'};
@@ -35,31 +36,122 @@ export function AdminPlatform({mode,navigate}){
   const load=async()=>{const r=++revision.current;setLoading(true);setError('');try{const [a,b]=await Promise.all([api(`/admin/platform/${mode}`),api('/admin/cms/snapshot')]);if(r===revision.current){setItems(a.items);setCourses(b.packs);}}catch(e){if(r===revision.current)setError(e.message);}finally{if(r===revision.current)setLoading(false);}};
   useEffect(()=>{setEditing(null);setQuery('');load();return()=>{revision.current++;};},[mode]);
   const title=mode==='library'?'统一资料库':'实战项目管理';
-  return <div className="cms-page"><div className="admin-page-head"><div><span>PLATFORM CONTENT</span><h1>{title}</h1><p>{mode==='library'?'一份原资料，多处引用；内容更新统一生效':'项目独立展示，关联课程提供学习内容'}</p></div><button className="admin-primary" onClick={()=>setEditing(mode==='library'?emptyLibrary:emptyProject)}>新建{mode==='library'?'资料':'项目'}</button></div>{error&&<p role="alert" className="admin-error">{error}<button onClick={load}>重试</button></p>}{loading&&<p>正在加载…</p>}<div className="cms-filters"><label><input aria-label="搜索资料或项目" placeholder="搜索名称…" value={query} onChange={e=>setQuery(e.target.value)}/></label><button onClick={load}>刷新</button></div><p className="cms-hint">{mode==='library'?'已有课程资料可在“课程资料 → 编辑资料 → 纳入统一资料库”迁入，保留原有学习记录和权限。':'新建项目不会自动生成课程内容。归档项目只隐藏项目介绍，不删除关联课程。'}</p><div className="cms-course-grid">{items.filter(i=>i.title.toLowerCase().includes(query.toLowerCase())).map(i=><article key={i.id}><div className="cms-course-top"><span>#{i.id}</span><span className={`admin-status ${i.status}`}>{stateLabels[i.status]}</span></div><h2>{i.title}</h2><p>{mode==='library'?`${i.type} · ${i.references.length} 处引用`:i.description||'未填写介绍'}</p>{mode==='library'?<ul className="platform-references">{i.references.map(r=><li key={r.id}>{r.course} / {r.chapter}<small> · {stateLabels[r.status]} · {r.is_preview?'免费预览':'课程权限'}</small></li>)}</ul>:<small>{i.courseIds.length} 门关联课程 · {i.tags.join(' / ')}</small>}<footer><button onClick={()=>setEditing(i)}>编辑{mode==='library'?'原资料':'项目'}</button>{mode==='library'&&<button onClick={()=>navigate('/admin/content')}>到章节引用 →</button>}</footer></article>)}</div>{!loading&&!items.length&&<div className="cms-empty">尚未配置{title}。不会自动生成示例内容。</div>}{editing&&(mode==='library'?<ContentEditor key={editing.id||'new'} entity="library" initial={editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);load();}}/>:<ProjectEditor key={editing.id||'new'} initial={editing} courses={courses} close={()=>setEditing(null)} saved={()=>{setEditing(null);load();}}/>)}</div>;
+  return <div className="cms-page"><div className="admin-page-head"><div><h1>{title}</h1><p>{mode==='library'?'一份原资料，多处引用；内容更新统一生效':'项目独立展示，关联课程提供学习内容'}</p></div><button className="admin-primary" onClick={()=>setEditing(mode==='library'?emptyLibrary:emptyProject)}>新建{mode==='library'?'资料':'项目'}</button></div>{error&&<p role="alert" className="admin-error">{error}<button onClick={load}>重试</button></p>}{loading&&<p>正在加载…</p>}<div className="cms-filters"><label><input aria-label="搜索资料或项目" placeholder="搜索名称…" value={query} onChange={e=>setQuery(e.target.value)}/></label><button onClick={load}>刷新</button></div><p className="cms-hint">{mode==='library'?'下方仅统计章节引用，不含课时关联。可在“课程资料 → 编辑资料 → 纳入统一资料库”迁入资料，保留原有学习记录和权限。':'新建项目不会自动生成课程内容。归档项目只隐藏项目介绍，不删除关联课程。'}</p><div className="cms-course-grid">{items.filter(i=>i.title.toLowerCase().includes(query.toLowerCase())).map(i=><article key={i.id}><div className="cms-course-top"><span>#{i.id}</span><span className={`admin-status ${i.status}`}>{stateLabels[i.status]}</span></div><h2>{i.title}</h2><p>{mode==='library'?`${i.type} · ${i.references.length} 处章节引用`:i.description||'未填写介绍'}</p>{mode==='library'?<ul className="platform-references">{i.references.map(r=><li key={r.id}>{r.course} / {r.chapter}<small> · {stateLabels[r.status]} · {r.is_preview?'免费预览':'课程权限'}</small></li>)}</ul>:<small>{i.courseIds.length} 门关联课程 · {i.tags.join(' / ')}</small>}<footer><button onClick={()=>setEditing(i)}>编辑{mode==='library'?'原资料':'项目'}</button>{mode==='library'&&<button onClick={()=>navigate('/admin/content')}>到章节引用 →</button>}</footer></article>)}</div>{!loading&&!items.length&&<div className="cms-empty">尚未配置{title}。不会自动生成示例内容。</div>}{editing&&(mode==='library'?<ContentEditor key={editing.id||'new'} entity="library" initial={editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);load();}}/>:<ProjectEditor key={editing.id||'new'} initial={editing} courses={courses} close={()=>setEditing(null)} saved={()=>{setEditing(null);load();}}/>)}</div>;
 }
 
-function HomepageCardEditor({cards,courses,onChange}){
-  const update=(index,key,value)=>onChange(cards.map((card,i)=>i===index?{...card,[key]:value}:card));
-  return <fieldset><legend>首页热门课程 · 四张展示卡片</legend><p className="cms-hint">展示文案和插图独立维护，不随课程标题或封面自动变化。关联课程后才显示真实资料数量；未关联或课程未发布时，引导查看学习路线。修改需保存草稿并确认发布。</p><div className="platform-home-cards">{cards.map((card,index)=><fieldset key={index}><legend>卡片 {index+1}</legend><img src={card.image} alt={`卡片 ${index+1} 插图预览`}/><label>分类标签<input required maxLength={20} value={card.tag} onChange={e=>update(index,'tag',e.target.value)}/></label><label>标题（可换行）<textarea required rows={2} maxLength={80} value={card.title} onChange={e=>update(index,'title',e.target.value)}/></label><label>一句话说明<input maxLength={120} value={card.description} onChange={e=>update(index,'description',e.target.value)}/></label><label>独立插图（HTTPS 或 /assets/ 路径）<input required value={card.image} onChange={e=>update(index,'image',e.target.value)}/></label><label>关联课程<select value={card.courseId??''} onChange={e=>update(index,'courseId',e.target.value?Number(e.target.value):null)}><option value="">不关联 · 展示学习方向</option>{courses.map(course=><option key={course.id} value={course.id}>{course.title} · {stateLabels[course.status]}</option>)}</select></label></fieldset>)}</div></fieldset>;
+function ProjectSelection({projects,ids,onChange,home}){
+  return <fieldset className="publishing-projects">
+    <legend>{home?'官网项目展示':'工作台推荐项目'}</legend>
+    <p className="cms-hint">{home
+      ?'官网保留「课程与资料」，按勾选顺序展示最多两个已发布、关联公开课程的非演示项目。没有符合条件的项目时，展示三项平台功能。'
+      :'勾选的项目优先排列，范围限于工作台已加载的前 12 个项目。课程横幅随学员的学习进度变化。'}</p>
+    <p className="publishing-order">{ids.length?'已选 '+ids.length+' 项 · 取消后重新勾选可排到末尾':'自动推荐 · 从已发布且关联公开课程的项目中按排序取前四项，再按页面规则展示。'}</p>
+    {projects.map(p=>{
+      const position=ids.indexOf(p.id);
+      return <label className="cms-checkbox" key={p.id}>
+        <input type="checkbox" checked={position>=0} disabled={position<0&&ids.length>=40}
+          onChange={e=>onChange(e.target.checked?[...ids,p.id]:ids.filter(id=>id!==p.id))}/>
+        <span>{position>=0&&<b>{position+1}. </b>}{p.title}</span><small>{stateLabels[p.status]}</small>
+      </label>;
+    })}
+    {!projects.length&&<p>尚无项目，可在「实战项目管理」中创建。</p>}
+  </fieldset>;
 }
 
 export function AdminPages(){
-  const [key,setKey]=useState('public'),[data,setData]=useState(null),[form,setForm]=useState(null),[catalog,setCatalog]=useState({packs:[],projects:[]}),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[preview,setPreview]=useState(null);
-  const rev=useRef(0);const dirty=Boolean(form&&data&&JSON.stringify(form)!==JSON.stringify(data.draft));useGuard(dirty);
-  const load=async()=>{const r=++rev.current;setData(null);setForm(null);setError('');try{const [d,c,p]=await Promise.all([api(`/admin/platform/pages/${key}`),api('/admin/cms/snapshot'),api('/admin/platform/projects')]);if(r===rev.current){setData(d);setForm(d.draft);setCatalog({packs:c.packs,projects:p.items});}}catch(e){if(r===rev.current)setError(e.message);}};
+  const [key,setKey]=useState('public'),[data,setData]=useState(null),[form,setForm]=useState(null);
+  const [projects,setProjects]=useState([]),[error,setError]=useState(''),[message,setMessage]=useState('');
+  const [busy,setBusy]=useState(false),[preview,setPreview]=useState(null);
+  const rev=useRef(0),home=key==='public';
+  const dirty=Boolean(form&&data&&JSON.stringify(form)!==JSON.stringify(data.draft));
+  useGuard(dirty);
+  const endpoint='/admin/platform/pages/'+key;
+  const load=async()=>{
+    const r=++rev.current;
+    setData(null);setForm(null);setError('');setMessage('');
+    try{
+      const [page,list]=await Promise.all([api(endpoint),api('/admin/platform/projects')]);
+      if(r===rev.current){setData(page);setForm(page.draft);setProjects(list.items);}
+    }catch(e){if(r===rev.current)setError(e.message);}
+  };
   useEffect(()=>{load();return()=>{rev.current++;};},[key]);
-  const set=(k,v)=>setForm(f=>({...f,[k]:v}));
-  const action=async(type)=>{setBusy(true);setError('');setMessage('');try{
-    if(type==='preview'){setPreview(await api(`/admin/platform/pages/${key}/preview`,{method:'POST',body:JSON.stringify(form)}));return;}
-    if(type==='save'){const d=await api(`/admin/platform/pages/${key}`,{method:'PUT',headers:{'If-Match':data.version},body:JSON.stringify(form)});setData({...data,draft:form,version:d.version});setMessage('草稿已保存，用户端尚未改变。');}
-    else {await api(`/admin/platform/pages/${key}/publish`,{method:'POST',headers:{'If-Match':data.version}});await load();setMessage('页面已发布。用户端刷新后读取此版本。');}
-  }catch(e){setError(e.message);}finally{setBusy(false);}};
-  const field=(k,title,area=false)=><label>{title}{area?<textarea rows={3} value={form[k]} maxLength={1000} onChange={e=>set(k,e.target.value)}/>:<input value={form[k]} maxLength={2000} onChange={e=>set(k,e.target.value)}/>}</label>;
-  return <div className="cms-page"><div className="admin-page-head"><div><span>PAGE PUBLISHING</span><h1>页面配置与发布</h1><p>配置官网及工作台主横幅、按钮和推荐内容；不改变页面布局。</p></div></div><label>管理页面<select disabled={busy} value={key} onChange={e=>{if(!dirty||window.confirm('放弃当前未保存修改并切换页面？'))setKey(e.target.value);}}><option value="public">官网首页（未登录）</option><option value="workbench">工作台（登录后）</option></select></label>{error&&<p className="admin-error" role="alert">{error}<button onClick={load}>重新加载</button></p>}{message&&<p className="admin-success" role="status">{message}</p>}{form?<form className="admin-panel platform-form" onSubmit={e=>{e.preventDefault();action('save');}}><fieldset disabled={busy}>{field('eyebrow','横幅标签')}{field('title','横幅标题（换行控制标题分行）',true)}{field('description','横幅说明',true)}{field('image','横幅图片（HTTPS 或 /assets/ 路径；工作台留空使用当前插图）')}<div className="cms-form-row">{field('ctaLabel','主按钮文字')}{field('ctaPath','主按钮站内地址')}</div><div className="cms-form-row">{field('secondaryLabel','次按钮文字')}{field('secondaryPath','次按钮站内地址')}</div>{field('footerTitle','底部 / 右侧行动区标题')}{field('footerDescription','行动区说明',true)}
-      {key==='public'&&<HomepageCardEditor cards={form.hotCourseCards??HOME_CARDS} courses={catalog.packs} onChange={cards=>set('hotCourseCards',cards)}/>}
-      <fieldset><legend>{key==='public'?'首页实战案例':'推荐实战项目'}（按勾选顺序）</legend><p className="cms-hint">{key==='public'?'官网展示前三项已发布且关联公开课程的项目；未选择时按发布顺序推荐。无可用项目时展示明确标注的学习方向，不展示虚构案例。':'未选时自动展示前四项已发布项目。'}</p>{catalog.projects.map(c=><label className="cms-checkbox" key={c.id}><input type="checkbox" checked={form.projectIds.includes(c.id)} onChange={e=>set('projectIds',e.target.checked?[...form.projectIds,c.id]:form.projectIds.filter(id=>id!==c.id))}/>{c.title} · {stateLabels[c.status]}</label>)}</fieldset>
-      <div className="cms-actions"><button type="button" onClick={()=>action('preview')}>预览未发布内容</button><button type="submit">保存草稿</button><button className="admin-primary" type="button" disabled={dirty||!Number(data.version)} onClick={()=>action('publish')}>确认发布</button></div><p className="cms-hint">{dirty?'存在未保存修改，请先保存草稿再发布。':data.published?'已有已发布版本；编辑草稿不会影响用户端。':'尚未发布配置，用户端使用默认文案与插图；首页卡片的课程需明确关联。'}</p>
-    </fieldset><section><h2>发布历史</h2><p>载入历史只替换当前编辑草稿，保存并发布后才回退用户端。</p>{data.history.map(h=><button type="button" disabled={busy} key={h.id} onClick={async()=>{if(dirty&&!window.confirm('以历史版本替换未保存草稿？'))return;setBusy(true);try{setForm((await api(`/admin/platform/pages/${key}/history/${h.id}`)).draft);setMessage('历史版本已载入草稿，尚未发布。');}catch(e){setError(e.message);}finally{setBusy(false);}}}>版本 #{h.id} · {h.created_at}</button>)}</section></form>:!error&&<p>正在加载页面配置…</p>}
-    {preview&&<Dialog title="仅管理员可见 · 未发布预览" close={()=>setPreview(null)}>{key==='public'?<AdminPagePreview configuration={preview}/>:<div className="platform-workbench-preview"><span>{preview.eyebrow}</span><h1 style={{whiteSpace:'pre-line'}}>{preview.title}</h1><p>{preview.description}</p>{preview.image&&<img src={preview.image} alt="横幅预览"/>}<div className="cms-actions"><button>{preview.ctaLabel}</button><button>{preview.secondaryLabel}</button></div><h2>推荐实战项目</h2>{preview.projects.map(p=><p key={p.id}>{p.title}</p>)}<p className="cms-hint">这里只预览可配置区域，不模拟用户的私人学习数据。</p></div>}</Dialog>}
+  // Preserve the complete server draft, including historical card and workbench fields.
+  const set=(k,v)=>{setMessage('');setForm(f=>({...f,[k]:v}));};
+  const action=async(type)=>{
+    if(busy)return;
+    setBusy(true);setError('');setMessage('');
+    try{
+      if(type==='preview'){
+        const result=await api(endpoint+'/preview',{method:'POST',body:JSON.stringify(form)});
+        if(home)setPreview(result);
+        else {
+          const list=await api('/learning/projects?limit=12');
+          setPreview({projects:orderedWorkbenchProjects(list.items,result.projects)});
+        }
+      }else if(type==='save'){
+        const d=await api(endpoint,{method:'PUT',headers:{'If-Match':data.version},body:JSON.stringify(form)});
+        setData({...data,draft:form,version:d.version});
+        setMessage('草稿已保存，尚未发布。');
+      }else{
+        await api(endpoint+'/publish',{method:'POST',headers:{'If-Match':data.version}});
+        await load();setMessage('页面已发布，刷新后生效。');
+      }
+    }catch(e){setError(e.message);}finally{setBusy(false);}
+  };
+  const restore=async id=>{
+    if(!window.confirm('将用历史版本替换整份草稿，包括未展示的配置。'+(dirty?'当前未保存的修改会丢失。':'')+'确认载入？'))return;
+    setBusy(true);setError('');setMessage('');
+    try{
+      const history=await api(endpoint+'/history/'+id);
+      setForm(history.draft);
+      setMessage('历史版本已载入草稿，尚未发布。');
+    }catch(e){setError(e.message);}finally{setBusy(false);}
+  };
+  const field=(k,title,maxLength,area=false)=><label>{title}{area
+    ?<textarea rows={3} value={form[k]} maxLength={maxLength} onChange={e=>set(k,e.target.value)}/>
+    :<input value={form[k]} maxLength={maxLength} onChange={e=>set(k,e.target.value)}/>}</label>;
+  return <div className="cms-page publishing-page">
+    <div className="admin-page-head">
+      <div><h1>页面配置与发布</h1><p>编辑官网首页与工作台推荐内容。可先预览，再保存草稿并发布。</p></div>
+      <label>管理页面<select disabled={busy} value={key} onChange={e=>{
+        if(!dirty||window.confirm('放弃当前未保存修改并切换页面？'))setKey(e.target.value);
+      }}><option value="public">官网首页（未登录）</option><option value="workbench">工作台（登录后）</option></select></label>
+    </div>
+    {error&&<p className="admin-error" role="alert">{error}<button disabled={busy} onClick={()=>{
+      if(!dirty||window.confirm('重新加载将放弃未保存的修改，是否继续？'))load();
+    }}>重新加载</button></p>}
+    {message&&<p className="admin-success" role="status">{message}</p>}
+    {form?<form className="admin-panel platform-form" onSubmit={e=>{e.preventDefault();action('save');}}>
+      <fieldset disabled={busy}>
+        {home&&<>
+          <fieldset className="publishing-fields"><legend>首页横幅</legend>
+            {field('eyebrow','横幅标签',60)}
+            {field('title','横幅标题（换行控制标题分行）',160,true)}
+            {field('description','横幅说明',1000,true)}
+            {field('image','横幅图片（HTTPS 或 /assets/ 路径）',2000)}
+            <div className="cms-form-row">{field('ctaLabel','主按钮文字',40)}{field('ctaPath','主按钮站内地址',200)}</div>
+            <div className="cms-form-row">{field('secondaryLabel','次按钮文字',40)}{field('secondaryPath','次按钮站内地址',200)}</div>
+          </fieldset>
+          <fieldset className="publishing-fields"><legend>底部购买区</legend>
+            {field('footerTitle','底部标题',120)}{field('footerDescription','底部说明',500,true)}
+          </fieldset>
+        </>}
+        <ProjectSelection home={home} projects={projects} ids={form.projectIds} onChange={ids=>set('projectIds',ids)}/>
+        <div className="cms-actions"><button type="button" onClick={()=>action('preview')}>预览未发布内容</button>
+          <button type="submit">保存草稿</button>
+          <button className="admin-primary" type="button" disabled={dirty||!Number(data.version)} onClick={()=>action('publish')}>确认发布</button>
+        </div>
+        <p className="cms-hint">{dirty?'存在未保存修改，请先保存草稿再发布。':data.published?'已有发布版本，修改草稿不会影响前台。':'尚未发布配置，前台使用默认内容。'}</p>
+      </fieldset>
+      <section><h2>发布历史</h2><p>载入历史只替换编辑区内容，保存并发布后才会改变前台。</p>
+        {data.history.map(h=><button type="button" disabled={busy} key={h.id} onClick={()=>restore(h.id)}>版本 #{h.id} · {h.created_at}</button>)}
+      </section>
+    </form>:!error&&<p>正在加载页面配置…</p>}
+    {preview&&<Dialog title="仅管理员可见 · 未发布预览" close={()=>setPreview(null)}>
+      {home?<AdminPagePreview configuration={preview}/>:<div className="publishing-preview">
+        <h2>工作台推荐顺序</h2><p>按当前项目列表预览，优先显示可推荐的已选项目，其余项目按默认顺序补齐。</p>
+        {preview.projects.length?<ol>{preview.projects.map(p=><li key={p.id}>{p.title}</li>)}</ol>:<p>暂无已发布项目。</p>}
+      </div>}
+    </Dialog>}
   </div>;
 }

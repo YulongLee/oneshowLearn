@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import { useAdminUser } from "./admin-session.js";
+import "./admin-teaching.css";
 import { api } from "./api.js";
 import { Dialog } from "./AdminDialog.jsx";
 import "./learning-system.css";
@@ -117,7 +119,11 @@ function ChecklistEditor({ items, onChange }) {
     </fieldset>
   );
 }
-export function AdminLearning() {
+export function AdminLearning({navigate}) {
+  const admin=useAdminUser()?.role==='admin';
+  const initialSelection=useRef(false);
+  const [savedLessonId,setSavedLessonId]=useState(null);
+  const [returnPlacementId,setReturnPlacementId]=useState(null);
   const [data, setData] = useState(null),
     [tab, setTab] = useState("lessons"),
     [draft, setDraft] = useState(null),
@@ -132,8 +138,30 @@ export function AdminLearning() {
     [notice,setNotice]=useState('');
   const load = () =>
     api("/admin/learning/snapshot")
-      .then(setData)
-      .catch((e) => setError(e.message));
+      .then(snapshot=>{
+        setData(snapshot);
+        setError('');
+        // Apply deep links once; subsequent saves/uploads preserve the current filter.
+        if(initialSelection.current)return;
+        initialSelection.current=true;
+        const params=new URLSearchParams(window.location.search);
+        if(params.has('placement')){
+          const place=snapshot.placements.find(p=>String(p.id)===params.get('placement'));
+          if(!place){setError('未找到指定投放，请按标题或编号重新查询。');return;}
+          setReturnPlacementId(place.id);
+          setTab('placements');
+          setQuery('#'+place.id);
+          return;
+        }
+        const courses=snapshot.courses||[];
+        const course=params.has('pack')
+          ? courses.find(c=>String(c.id)===params.get('pack'))
+          : courses.length===1?courses[0]:null;
+        if(course)setCourseFilter(String(course.id));
+        else if(params.has('pack'))setError('未找到指定课程，请重新筛选。');
+      })
+      .then(() => true)
+      .catch(e => { setError(e.message); return false; });
   useEffect(() => {
     load();
   }, []);
@@ -154,11 +182,13 @@ export function AdminLearning() {
       window.removeEventListener("oneshowlearn:before-navigate", guard);
     };
   }, [dirty]);
-  const edit = (item) => {
-    let next = item ? structuredClone(item) : presets[tab]();
-    if (tab === "placements") next.is_preview = Boolean(next.is_preview);
-    if (tab === "categories") next.is_active = Boolean(next.is_active);
-    if (tab === "settings") next.is_recommended = Boolean(next.is_recommended);
+  const edit = (item, target = tab) => {
+    if(target!==tab){setTab(target);setQuery('');}
+    setSavedLessonId(null);
+    const next = item ? structuredClone(item) : presets[target]();
+    if (target === "placements") next.is_preview = Boolean(next.is_preview);
+    if (target === "categories") next.is_active = Boolean(next.is_active);
+    if (target === "settings") next.is_recommended = Boolean(next.is_recommended);
     setDraft(next);
     setRelatedIds((next.config?.relatedPlacementIds || []).join(", "));
     setInitial(structuredClone(next));
@@ -244,7 +274,7 @@ export function AdminLearning() {
           relatedPlacementIds: [...new Set(ids)],
         };
       }
-      await api(
+      const result=await api(
         `/admin/learning/${tab}/${tab === "settings" ? draft.project_id : draft.id || 0}`,
         {
           method: "PUT",
@@ -253,8 +283,20 @@ export function AdminLearning() {
         },
       );
       setDraft(null);
-      await load();
-      setNotice('课时配置已保存，用户端会读取最新内容。');
+      if (!await load()) {
+        setData(null);
+        setSavedLessonId(null);
+        setNotice('');
+        setError('已保存，但列表刷新失败。请重新加载后继续操作。');
+        return;
+      }
+      const status=states.find(([key])=>key===draft.status)?.[1];
+      if(tab==='lessons')setSavedLessonId(result.id);
+      const nextStep=draft.status==='draft'?'草稿不向学员展示。'
+        :draft.status==='archived'?'已停止展示。'
+        :tab==='lessons'?'请核对投放位置和所属目录的发布状态。'
+        :tab==='placements'?'请核对所属目录、试看范围与交付素材。':'';
+      setNotice(tabs.find(([key])=>key===tab)[1]+'已保存'+(status?' · '+status:'')+'。'+nextStep);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -268,29 +310,39 @@ export function AdminLearning() {
         {error && <button onClick={load}>重试</button>}
       </div>
     );
+  const activeCourse=data.courses?.find(c=>String(c.id)===courseFilter);
+  const chapterIds=new Set(data.chapters.filter(c=>String(c.pack_id)===courseFilter).map(c=>c.id));
+  const coursePlacements=data.placements.filter(p=>chapterIds.has(p.chapter_id));
+  const assignedLessons=new Set(coursePlacements.map(p=>p.lesson_id));
+  const allAssignedLessons=new Set(data.placements.map(p=>p.lesson_id));
+  const savedLesson=data.lessons.find(l=>l.id===savedLessonId);
+  const returnPlacement=data.placements.find(p=>p.id===returnPlacementId);
+  const returnLesson=data.lessons.find(l=>l.id===returnPlacement?.lesson_id);
+  const teachingTab=['lessons','placements'].includes(tab);
   const filteredItems=data[tab].filter(item=>{
     const title=item.title||item.name||data.lessons.find(l=>l.id===item.lesson_id)?.title||data.projects.find(p=>p.id===item.project_id)?.title||'';
-    if(!title.toLowerCase().includes(query.trim().toLowerCase()))return false;
+    const search=query.trim().toLowerCase(), id=String(item.id||item.project_id);
+    if(search.startsWith('#')?search!=='#'+id:search!==id&&!title.toLowerCase().includes(search))return false;
     if(!courseFilter||!['lessons','placements'].includes(tab))return true;
-    const chapterIds=new Set(data.chapters.filter(c=>String(c.pack_id)===courseFilter).map(c=>c.id));
-    return tab==='placements'?chapterIds.has(item.chapter_id):data.placements.some(p=>p.lesson_id===item.id&&chapterIds.has(p.chapter_id));
+    if(!activeCourse)return true;
+    return tab==='placements'?chapterIds.has(item.chapter_id):assignedLessons.has(item.id);
   });
   return (
     <section className="ls-admin">
       <div className="admin-page-head">
         <div>
-          <h1>课时与项目工作台编排</h1>
+          <h1>课时与项目编排</h1>
           <p>
-            复用统一资料库，显式配置课程与项目；未发布的内容不会出现在用户端。
+            先制作共享课时，再将它投放到课程章节或项目阶段。课时、投放和所属目录都要发布。
           </p>
         </div>
-        <button className="admin-primary" onClick={() => edit()}>
+        <button className="admin-primary" disabled={busy} onClick={() => edit()}>
           新增{tabs.find((t) => t[0] === tab)[1]}
         </button>
       </div>
       <section className="ls-entry-settings">
         <label>“学习课程”默认打开<select disabled={busy} value={entryChoice??data.entrySettings?.courseId??''} onChange={e=>setEntryChoice(e.target.value)}><option value="">自动选择</option>{(data.courses||[]).filter(c=>c.status==='published').map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
-        <button disabled={busy||entryChoice===null} onClick={saveEntry}>保存默认课程</button>
+        <button disabled={busy||entryChoice===null} onClick={()=>{setSavedLessonId(null);saveEntry();}}>保存默认课程</button>
         <p>仅调整默认入口；原课程链接、学习记录和权限保持不变。</p>
       </section>
       <div className="ls-tabs">
@@ -300,6 +352,7 @@ export function AdminLearning() {
             aria-pressed={tab === key}
             onClick={() => {
               setTab(key);
+              setNotice('');setSavedLessonId(null);setQuery('');setReturnPlacementId(null);
               setDraft(null);
               setError("");
             }}
@@ -309,8 +362,37 @@ export function AdminLearning() {
         ))}
       </div>
       {error && !draft && <p role="alert">{error}</p>}
-      {notice&&!draft&&<p role="status">{notice}</p>}
-      <div className="ls-admin-filters"><input aria-label="搜索课时或项目" placeholder="按编号或标题搜索…" value={query} onChange={e=>setQuery(e.target.value)}/>{['lessons','placements'].includes(tab)&&<select aria-label="筛选课程" value={courseFilter} onChange={e=>setCourseFilter(e.target.value)}><option value="">全部课程 / 项目</option>{(data.courses||[]).map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select>}<span>{filteredItems.length} 项</span></div>
+      {notice&&!draft&&<div className="teaching-note" role="status">
+        <p>{notice}</p>
+        {savedLesson&&<div className="teaching-links">
+          <span>{savedLesson.title} · 共 {data.placements.filter(p=>p.lesson_id===savedLesson.id).length} 处投放（含未发布）</span>
+          <button type="button" onClick={()=>edit(savedLesson,'lessons')}>继续编辑课时</button>
+          {savedLesson.status!=='archived'&&<button type="button" onClick={()=>edit({...presets.placements(),lesson_id:savedLesson.id},'placements')}>编排此课时</button>}
+        </div>}
+      </div>}
+      <div className="ls-admin-filters">
+        <input aria-label="搜索课时或项目" placeholder="按编号或标题搜索…" value={query} onChange={e=>{setQuery(e.target.value);setReturnPlacementId(null);}}/>
+        {teachingTab&&<select aria-label="筛选课程" value={courseFilter} onChange={e=>{setCourseFilter(e.target.value);setReturnPlacementId(null);}}>
+          <option value="">全部课程 / 项目</option>
+          {(data.courses||[]).map(c=><option key={c.id} value={c.id}>{c.title}</option>)}
+        </select>}
+        <span>{filteredItems.length} 项</span>
+      </div>
+      {teachingTab&&<div className="teaching-links teaching-context">
+        <div>
+          <strong>{activeCourse?activeCourse.title:'全部课程 / 项目'}</strong>
+          <p>{activeCourse
+            ? chapterIds.size+' 个章节 · '+coursePlacements.length+' 处投放（含未发布）。选择“全部课程 / 项目”可查看尚未编排的共享课时。'
+            : '共享课时可复用。修改主视频或课件会影响所有引用它的位置。'}</p>
+        </div>
+        {navigate&&<button onClick={()=>navigate('/admin/content'+(activeCourse?'?pack='+activeCourse.id:''))}>章节资料</button>}
+        {admin&&navigate&&<button onClick={()=>navigate('/admin/readiness')}>正式交付检查</button>}
+      </div>}
+      {returnLesson&&<div className="teaching-note teaching-links">
+        <span>交付检查 · 投放 #{returnPlacement.id} · {returnLesson.title}</span>
+        <button onClick={()=>edit(returnLesson,'lessons')}>补充课时素材</button>
+        <button onClick={()=>edit(returnPlacement,'placements')}>编辑投放资料</button>
+      </div>}
       <div className="ls-admin-list">
         {filteredItems.map((item) => (
           <button key={item.id || item.project_id} onClick={() => edit(item)}>
@@ -351,6 +433,10 @@ export function AdminLearning() {
                 {data.projects.find((p) => p.id === item.project_id)?.title}
               </small>
             )}
+            {tab==='lessons'&&<small>
+              {item.config.isDemoMedia?'演示素材 · ':''}
+              {allAssignedLessons.has(item.id)?'已编排':'未编排'} · {item.config.videoAssetId?'有主视频':'无主视频'}
+            </small>}
             <span>编辑 →</span>
           </button>
         ))}
@@ -417,7 +503,7 @@ export function AdminLearning() {
                     PPT/PDF 下载。
                   </p>
                   <label className="cms-checkbox"><input type="checkbox" checked={Boolean(draft.config.isDemoMedia)} onChange={e=>config('isDemoMedia',e.target.checked)}/>视频 / PPT 当前为演示占位素材</label>
-                  <p>替换真实视频、PPT 原件及预览页后，请取消演示标记。演示素材不作为课件 AI 依据，也不允许标记正式课时完成。每节课独立保存，不影响其他课时。</p>
+                  <p>替换真实视频、PPT 原件及预览页后，请取消演示标记。演示素材不作为课件 AI 依据，也不允许标记正式课时完成。此课时的所有投放共用同一套素材。</p>
                   {notice&&<p role="status">{notice}</p>}
                   {assetSelect("主视频", "videoAssetId", (a) =>
                     a.mime_type.startsWith("video/"),
@@ -675,6 +761,10 @@ export function AdminLearning() {
                       <option value="project">项目阶段</option>
                     </select>
                   </label>
+                  {activeCourse&&!draft.id&&draft.stage_id===null&&<p>
+                    {chapterIds.size?'当前课程：'+activeCourse.title+'。跨课程投放时，请先切换上方课程筛选。'
+                      :'当前课程暂无章节，请先在章节资料中新增章节。'}
+                  </p>}
                   {draft.stage_id !== null
                     ? select(
                         "项目阶段",
@@ -686,7 +776,7 @@ export function AdminLearning() {
                     : select(
                         "课程章节",
                         "chapter_id",
-                        data.chapters,
+                        activeCourse&&!draft.id?data.chapters.filter(c=>chapterIds.has(c.id)):data.chapters,
                         false,
                         Boolean(draft.id),
                       )}
@@ -938,6 +1028,14 @@ export function AdminLearning() {
                   {error}
                 </p>
               )}
+              {teachingTab&&<p className="teaching-save-hint">
+                {draft.status==='draft'
+                  ? '保存为草稿不会向学员展示。已发布记录改为草稿会停止展示。'
+                  : draft.status==='archived'?'归档后将停止展示，已有学习记录保留。'
+                  : tab==='lessons'?'共享课时发布后还需编排。已发布的投放会同步使用新内容。'
+                  : '发布前请确认共享课时和原资料已发布，并核对免费试看范围。'}
+                {draft.id&&' 已启用发证的课程如有教学目录变化，需由管理员重新确认目录。'}
+              </p>}
               <button className="admin-primary" type="submit">
                 {busy ? "保存中…" : "保存配置"}
               </button>

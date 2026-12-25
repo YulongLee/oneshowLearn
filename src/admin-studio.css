@@ -1,0 +1,154 @@
+/* Back-office only. Design process: Unslop by Damir Sokolovsky (CC BY 4.0). */
+.admin-layout {
+  --studio-ink:#171b2d;
+  --studio-text:#434b62;
+  --studio-dim:#626a7e;
+  --studio-line:#e3e6ee;
+  --studio-brand:#5b31c4;
+  --studio-tint:#f2edff;
+  --studio-inset:clamp(20px, 2.5vw, 40px);
+  display:grid;
+  grid-template-columns:244px minmax(0, 1fr);
+  background:#f6f7fa;
+  color:var(--studio-ink);
+  font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+  line-break:strict;
+  font-variant-numeric:tabular-nums;
+}
+.admin-layout :is(button,a,summary,input,select,textarea):focus-visible {
+  outline:2px solid #7444df;
+  outline-offset:2px;
+}
+.admin-layout .studio-sidebar {
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+  height:100vh;
+  height:100dvh;
+  padding:0 16px 12px;
+  background:#fff;
+  border:0;
+  border-right:1px solid var(--studio-line);
+  color:var(--studio-ink);
+}
+.admin-layout aside.studio-sidebar { position:sticky; top:0; }
+.admin-layout dialog.studio-sidebar {
+  position:fixed;
+  inset:0 auto 0 0;
+  width:min(300px,92vw);
+  max-height:none;
+  max-width:none;
+  margin:0;
+  padding-bottom:max(12px,env(safe-area-inset-bottom));
+}
+.admin-layout dialog.studio-sidebar:not([open]) { display:none; }
+.studio-sidebar::backdrop { background:rgb(23 27 45 / .36); }
+html:has(.studio-sidebar[open]) { overflow:hidden; }
+.studio-header, .studio-crumb, .studio-logo { display:flex; align-items:center; }
+.studio-logo { padding:20px 4px 0; justify-content:space-between; }
+.studio-sidebar button, .studio-header button {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  background:transparent;
+  color:var(--studio-text);
+  border:none;
+  padding:0 12px;
+  border-radius:8px;
+  text-align:left;
+  min-height:40px;
+  font-weight:500;
+  transition:background-color .14s, color .14s;
+}
+.studio-logo .admin-brand { padding:0; }
+.studio-logo .admin-brand .osl-brand-wordmark { color:var(--studio-ink); font-size:19px; }
+.studio-logo .admin-brand .osl-brand-wordmark em { color:var(--studio-brand); }
+.studio-logo .admin-brand .osl-brand-tagline { font-size:12px; color:var(--studio-dim); }
+.studio-search {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  background:#f7f8fa;
+  color:var(--studio-dim);
+  padding:0 12px;
+  border:1px solid var(--studio-line);
+  border-radius:8px;
+}
+.studio-search input[type=search] {
+  width:100%; min-width:0; height:38px; padding:0; color:var(--studio-ink);
+  border:0; border-radius:0; background:none; font:inherit; font-size:14px;
+}
+.studio-search input::placeholder { color:var(--studio-dim); }
+.studio-search:focus-within { outline:2px solid var(--studio-brand); }
+.admin-layout .studio-search input:focus-visible { outline:0; }
+.studio-nav {
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  scrollbar-width:thin;
+  overscroll-behavior:contain;
+  padding:4px;
+  margin:-4px;
+}
+.admin-layout .studio-sidebar .studio-nav button, .studio-sidebar .admin-logout {
+  width:100%; font-size:16px; line-height:24px;
+}
+.studio-section { margin-top:4px; }
+.studio-section > button svg:last-child { margin-left:auto; }
+.studio-section > button:is([data-current=true],[aria-expanded=true]) { color:var(--studio-ink); font-weight:600; }
+.admin-layout .studio-section .studio-link { padding-left:40px; min-height:36px; font-weight:400; }
+.admin-layout .studio-sidebar .studio-section .studio-link { font-size:15px; }
+.studio-nav > .studio-link + .studio-section { border-top:1px solid var(--studio-line); margin-top:12px; padding-top:12px; }
+.studio-nav p { font-size:14px; padding-left:12px; color:var(--studio-dim); }
+.studio-sidebar .admin-logout { flex:none; color:var(--studio-text); }
+.studio-nav button:hover, .studio-header button:hover, .studio-sidebar :is(.admin-logout,.studio-close):hover { background:#f5f6f9; color:var(--studio-ink); }
+.admin-layout .studio-nav button[aria-current=page] { background:var(--studio-tint); color:var(--studio-brand); font-weight:600; }
+.studio-header {
+  background:white;
+  border-bottom:1px solid var(--studio-line);
+  padding:0 var(--studio-inset);
+  min-height:64px;
+  gap:12px;
+  font-size:14px;
+}
+.studio-crumb { color:var(--studio-dim); gap:8px; white-space:nowrap; }
+.studio-crumb strong { color:var(--studio-ink); font-weight:500; }
+.studio-header .admin-platform-switch { margin-left:auto; gap:6px; white-space:nowrap; }
+.studio-header .studio-account { min-width:0; padding:0 4px; gap:8px; }
+.studio-account b {
+  display:grid; place-items:center; color:var(--studio-brand); background:var(--studio-tint);
+  width:32px; height:32px; border-radius:50%; text-transform:uppercase; flex:none;
+}
+.studio-account span { white-space:nowrap; max-width:14ch; overflow:hidden; text-overflow:ellipsis; }
+.studio-account small { color:var(--studio-dim); white-space:nowrap; font-size:13px; }
+.admin-content {
+  max-width:1496px;
+  margin:auto;
+  padding:28px var(--studio-inset) 56px;
+  overflow-wrap:anywhere;
+}
+.admin-layout .admin-page-head { gap:16px; margin-bottom:20px; flex-wrap:wrap; }
+.admin-layout .admin-page-head > div { min-width:0; }
+.admin-layout .admin-page-head h1 { font-size:26px; line-height:1.38; margin:4px 0; font-weight:650; color:var(--studio-ink); }
+.admin-layout .admin-page-head p { font-size:15px; color:var(--studio-dim); }
+.admin-layout .admin-page-head > div:first-child > span { letter-spacing:0; color:var(--studio-brand); font-size:13px; font-weight:500; }
+.admin-layout .admin-panel { border-color:var(--studio-line); border-radius:12px; }
+.admin-layout .admin-content button.admin-primary { background:var(--studio-brand); color:white; border-radius:8px; font-weight:600; padding:8px 16px; }
+.admin-layout .admin-content button.admin-primary:hover:not(:disabled) { background:#4d26ae; }
+.admin-layout .admin-content button:disabled { cursor:not-allowed; opacity:.6; }
+@media (max-width:1000px) {
+  .admin-layout { grid-template-columns:minmax(0,1fr); }
+  .studio-header { padding-left:8px; gap:4px; min-height:56px; }
+  .admin-layout .studio-sidebar button, .admin-layout .studio-section .studio-link, .studio-header button { min-height:44px; }
+  .studio-search input[type=search] { height:42px; font-size:16px; }
+}
+@media (max-width:640px) {
+  .admin-layout { --studio-inset:16px; }
+  .studio-crumb, .studio-account span, .studio-account small { display:none; }
+  .admin-content { padding-top:20px; }
+  .admin-layout .admin-page-head { display:flex; align-items:center; margin-bottom:16px; gap:12px; }
+  .admin-layout .admin-page-head h1 { font-size:23px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .studio-sidebar button,.studio-header button { transition:none; }
+}

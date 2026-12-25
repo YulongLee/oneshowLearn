@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Plus } from "@phosphor-icons/react";
 import { api } from "./api.js";
 import { OPC_PHASES } from "./opc-model.js";
+import "./admin-publishing.css";
+
+const newChapter = {packId: "", title: "", summary: "", phase: 0, sortOrder: 1, status: "draft"};
 
 export function AdminOpc({ navigate }) {
   const formRef = useRef(null);
@@ -11,17 +14,30 @@ export function AdminOpc({ navigate }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [form, setForm] = useState({
-    packId: "",
-    title: "",
-    summary: "",
-    phase: 2,
-    sortOrder: 1,
-    status: "draft",
-  });
+  const [form, setForm] = useState(newChapter);
+  const original = useRef(newChapter);
+  const resetForm = value => { original.current = value; setForm(value); };
+  const dirty = JSON.stringify(form) !== JSON.stringify(original.current);
+  const canDiscard = () => !dirty || window.confirm("放弃未保存的章节修改？");
+  useEffect(() => {
+    if (!dirty && !busy) return;
+    const guard = event => {
+      if (event.type === "beforeunload") {
+        event.preventDefault();
+        event.returnValue = "";
+      } else if (busy || !canDiscard()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", guard);
+    window.addEventListener("oneshowlearn:before-navigate", guard);
+    return () => {
+      window.removeEventListener("beforeunload", guard);
+      window.removeEventListener("oneshowlearn:before-navigate", guard);
+    };
+  }, [dirty, busy]);
   const load = async () => {
     setLoading(true);
     setError("");
+    setMessage("");
     try {
       const [a, b] = await Promise.all([
         api("/admin/opc/steps"),
@@ -38,74 +54,82 @@ export function AdminOpc({ navigate }) {
   useEffect(() => {
     load();
   }, []);
-  const assign = async (id, phase) => {
+  const edit = async step => {
+    if (busy || !canDiscard()) return;
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      await api(`/admin/opc/steps/${id}`, {
-        method: "PUT",
-        body: JSON.stringify({ phase: phase ? Number(phase) : null }),
+      // The CMS version covers both the chapter and its phase. Capture it at open, not at save.
+      const {steps} = await api(`/admin/cms/packs/${step.pack_id}`);
+      const item = steps.find(s => s.id === step.id);
+      if (!item?.version) throw new Error("章节信息已变化，请刷新列表后重新选择。");
+      resetForm({
+        id: item.id, version: item.version, packId: item.pack_id, title: item.title,
+        summary: item.summary, phase: item.phase ?? 0, sortOrder: item.sort_order, status: item.status,
       });
-      setSteps((v) =>
-        v.map((s) =>
-          s.id === id ? { ...s, phase: phase ? Number(phase) : null } : s,
-        ),
-      );
-      setMessage(
-        "阶段编排已保存；只有已发布路径、项目包、章节和内容会显示在学习空间。",
-      );
+      formRef.current?.scrollIntoView({block:"center"});
     } catch (e) {
       setError(e.message);
     } finally {
       setBusy(false);
     }
   };
-  const create = async (e) => {
-    e.preventDefault();
+  const assign = async (id, phase) => {
     setBusy(true);
     setError("");
     setMessage("");
-    let created = false;
     try {
-      const chapter = await api(form.id ? `/admin/opc/chapters/${form.id}` : "/admin/steps", {
+      const result = await api(`/admin/opc/steps/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ phase: phase ? Number(phase) : null }),
+      });
+      if (!result?.ok) throw new Error("阶段关联未确认，请刷新列表核对。");
+      setSteps((v) =>
+        v.map((s) =>
+          s.id === id ? { ...s, phase: phase ? Number(phase) : null } : s,
+        ),
+      );
+      setMessage(phase ? "阶段关联已保存。" : "已取消关联，章节和内容仍保留。");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = async (e) => {
+    e.preventDefault();
+    if (busy || loading) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const {item} = await api(form.id ? `/admin/cms/steps/${form.id}` : "/admin/cms/steps", {
         method: form.id ? "PUT" : "POST",
+        headers: form.id ? {"If-Match": form.version} : {},
         body: JSON.stringify({
-          packId: Number(form.packId),
+          pack_id: Number(form.packId),
           title: form.title,
           summary: form.summary,
-          sortOrder: Number(form.sortOrder),
+          sort_order: Number(form.sortOrder),
           status: form.status,
+          phase: form.phase,
         }),
       });
-      created = true;
-      await api(`/admin/opc/steps/${chapter.id}`, {
-        method: "PUT",
-        body: JSON.stringify({ phase: Number(form.phase) }),
-      });
-      setMessage(
-        "章节已保存并编入 AI OPC。请前往课程资料，为这个章节添加实际学习内容。",
-      );
-    } catch (e) {
-      setError(
-        created
-          ? `章节已保存，阶段关联失败，请在列表中重新选择阶段：${e.message}`
-          : e.message,
-      );
-    } finally {
-      if (created) {
-        setForm((v) => ({
-          ...v,
-          id: undefined,
-          title: "",
-          summary: "",
-          sortOrder: Number(v.sortOrder) + 1,
-        }));
-        try {
-          const d = await api("/admin/opc/steps");
-          setSteps(d.items);
-        } catch {}
+      if (!item?.id || item.phase !== form.phase || (form.id && item.id !== form.id)) {
+        throw new Error("未能确认保存结果，请先刷新列表核对章节。");
       }
+      resetForm({...newChapter, packId: item.pack_id, sortOrder: Math.min(100000, item.sort_order + 1)});
+      try {
+        const refreshed = await api("/admin/opc/steps");
+        setSteps(refreshed.items);
+        setMessage(item.phase ? `章节已保存，已编入第 ${item.phase} 阶段。` : "章节已保存，未编入 AI OPC。");
+      } catch (error) {
+        setError(`章节已保存，列表刷新失败，请重新加载，无需重复提交。${error.message}`);
+      }
+    } catch (e) {
+      setError(e.message);
+    } finally {
       setBusy(false);
     }
   };
@@ -113,12 +137,8 @@ export function AdminOpc({ navigate }) {
     <>
       <div className="admin-page-head">
         <div>
-          <span>AI OPC 课程编排</span>
-          <h1>五个阶段，组成一条实践路线</h1>
-          <p>
-            将后台章节编入 AI
-            OPC，复用现有资料、发布状态与课程学习权限。不会自动生成示例课程。
-          </p>
+          <h1>学习阶段</h1>
+          <p>将课程章节编入 AI OPC 的五个学习阶段。章节沿用原课程的内容和访问权限。</p>
         </div>
         <button className="admin-primary" onClick={() => navigate("/opc")}>
           查看学习空间
@@ -128,7 +148,7 @@ export function AdminOpc({ navigate }) {
       {error && (
         <div className="admin-error" role="alert">
           {error}
-          <button onClick={load}>重新加载</button>
+          <button disabled={busy || loading} onClick={load}>重新加载</button>
         </div>
       )}
       {message && (
@@ -140,7 +160,7 @@ export function AdminOpc({ navigate }) {
         <div className="admin-section-title">
           <div>
             <h2>阶段内容概览</h2>
-            <p>阶段可自由浏览，付费内容沿用所属项目包的访问权限。</p>
+            <p>按阶段查看已编排的章节数量，包含尚未发布的章节。</p>
           </div>
           <button
             className="admin-primary"
@@ -150,14 +170,14 @@ export function AdminOpc({ navigate }) {
             <ArrowRight size={15} />
           </button>
         </div>
-        <div className="admin-card-grid">
+        <div className="admin-card-grid publishing-phases">
           {OPC_PHASES.map((p) => (
             <article key={p.id}>
               <span>阶段 {p.id}</span>
               <h3>{p.title}</h3>
               <p>{p.subtitle}</p>
               <small>
-                {steps.filter((s) => s.phase === p.id).length} 个已编排章节
+                {loading ? "正在读取…" : `${steps.filter((s) => s.phase === p.id).length} 个已编排章节`}
               </small>
             </article>
           ))}
@@ -167,7 +187,7 @@ export function AdminOpc({ navigate }) {
         <div className="admin-section-title">
           <div>
             <h2>章节与阶段关联</h2>
-            <p>同一章节只属于一个阶段；取消关联不删除章节及内容。</p>
+            <p>修改下方阶段会立即保存。每章只能选择一个阶段，取消关联不会删除内容。</p>
           </div>
         </div>
         {loading ? (
@@ -187,13 +207,13 @@ export function AdminOpc({ navigate }) {
                     }{" "}
                     · {s.content_count} 项已发布资料
                   </small>
-                  <button type="button" className="admin-opc-edit" disabled={busy} onClick={() => { setForm({id:s.id,packId:s.pack_id,title:s.title,summary:s.summary,phase:s.phase || 2,sortOrder:s.sort_order,status:s.status}); formRef.current?.scrollIntoView({behavior:"smooth",block:"center"}); }}>编辑章节与发布状态</button>
+                  <button type="button" className="admin-opc-edit" disabled={busy} onClick={() => edit(s)}>编辑章节与发布状态</button>
                 </div>
                 <label>
                   AI OPC 阶段
                   <select
                     aria-label={`${s.title}的 AI OPC 阶段`}
-                    disabled={busy}
+                    disabled={busy || form.id === s.id}
                     value={s.phase || ""}
                     onChange={(e) => assign(s.id, e.target.value)}
                   >
@@ -220,16 +240,17 @@ export function AdminOpc({ navigate }) {
             </p>
           </div>
         </div>
-        <form ref={formRef} className="admin-opc-form" onSubmit={create}>
+        <form ref={formRef} className="admin-opc-form" onSubmit={save}>
+          <fieldset disabled={busy || loading} className="publishing-chapter">
           <div className="admin-form-row">
             <label>
-              所属项目包
+              所属课程
               <select
                 required
                 value={form.packId}
                 onChange={(e) => setForm({ ...form, packId: e.target.value })}
               >
-                <option value="">选择项目包</option>
+                <option value="">选择课程</option>
                 {packs.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
@@ -245,6 +266,7 @@ export function AdminOpc({ navigate }) {
                   setForm({ ...form, phase: Number(e.target.value) })
                 }
               >
+                <option value={0}>不编入 AI OPC</option>
                 {OPC_PHASES.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
@@ -268,7 +290,7 @@ export function AdminOpc({ navigate }) {
             章节简介
             <textarea
               rows={2}
-              maxLength={1000}
+              maxLength={3000}
               value={form.summary}
               onChange={(e) => setForm({ ...form, summary: e.target.value })}
             />
@@ -279,6 +301,8 @@ export function AdminOpc({ navigate }) {
               <input
                 type="number"
                 min={0}
+                max={100000}
+                required
                 value={form.sortOrder}
                 onChange={(e) =>
                   setForm({ ...form, sortOrder: e.target.value })
@@ -301,7 +325,8 @@ export function AdminOpc({ navigate }) {
             <Plus size={16} />
             {form.id ? "保存章节" : "创建章节"}
           </button>
-          {form.id && <button type="button" className="admin-opc-edit" onClick={() => setForm({...form,id:undefined,title:"",summary:"",status:"draft"})}>取消编辑，返回新增</button>}
+          {form.id && <button type="button" className="admin-opc-edit" onClick={() => { if (canDiscard()) resetForm(newChapter); }}>取消编辑，返回新增</button>}
+          </fieldset>
         </form>
       </section>
     </>

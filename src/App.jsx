@@ -103,6 +103,7 @@ const AdminAi=lazy(()=>import('./AdminAi.jsx').then(m=>({default:m.AdminAi})));
 const AdminPayments=lazy(()=>import('./AdminPayments.jsx').then(m=>({default:m.AdminPayments})));
 const AdminRedemptionCodes=lazy(()=>import('./AdminRedemptionCodes.jsx').then(m=>({default:m.AdminRedemptionCodes})));
 const AdminLoginSettings=lazy(()=>import('./AdminLoginSettings.jsx').then(m=>({default:m.AdminLoginSettings})));
+const AdminOverview=lazy(()=>import('./AdminOverview.jsx'));
 const AdminCms=lazy(()=>import('./AdminCms.jsx').then(m=>({default:m.AdminCms})));
 const AdminPlatform=lazy(()=>import('./AdminPlatform.jsx').then(m=>({default:m.AdminPlatform})));
 const AdminPages=lazy(()=>import('./AdminPlatform.jsx').then(m=>({default:m.AdminPages})));
@@ -822,8 +823,18 @@ function LearnerWorkspace({ route: rawRoute, navigate, notify }) {
 export function App({publicBootstrap=null}) {
   const [route, navigate, navigationStatus] = useRoute();
   // A sign-in on the admin root or a deep link can leave the URL unchanged.
-  const hasAdminSession = useSyncExternalStore(
-    subscribeToSession, () => route.startsWith('/admin') && !!getToken(), () => false,
+  // A second tab can switch directly between two signed-in accounts. Remount
+  // the private pages on that change without exposing the credential as a key.
+  const sessionVersion = useMemo(() => {
+    let previous = '', revision = 0;
+    return () => {
+      const current = getToken();
+      if (current !== previous) { previous = current; revision++; }
+      return current ? revision : 0;
+    };
+  }, []);
+  const adminSession = useSyncExternalStore(
+    subscribeToSession, () => route.startsWith('/admin') ? sessionVersion() : 0, () => 0,
   );
   const [toast, setToast] = useState("");
   const notify = (text) => setToast(text);
@@ -860,19 +871,20 @@ export function App({publicBootstrap=null}) {
     content = (
       <AuthPage navigate={navigate} platform="admin" initialMode="forgot" />
     );
-  else if (route.startsWith("/admin") && !hasAdminSession)
+  else if (route.startsWith("/admin") && !adminSession)
     content = <AdminLogin navigate={navigate} />;
   else if (route === "/admin/account")
     content = (
       <AccountPage
-        key={route}
+        key={adminSession}
         navigate={navigate}
         platform={route === "/admin/account" ? "admin" : "user"}
       />
     );
   else if (route.startsWith("/admin")) {
       const adminPage =
-        route === '/admin/service' ? <AdminService/> : route === '/admin/support' ? <AdminSupport/> : route === "/admin/community" ? (
+        route === "/admin" ? <AdminOverview navigate={navigate}/> :
+        route === '/admin/service' ? <AdminService/> : route === '/admin/support' ? <AdminSupport navigate={navigate}/> : route === "/admin/community" ? (
           <AdminCommunity />
         ) : route === "/admin/pages" ? (
           <AdminPages />
@@ -883,7 +895,6 @@ export function App({publicBootstrap=null}) {
             navigate={navigate}
           />
         ) : [
-            "/admin",
             "/admin/catalog",
             "/admin/content",
             "/admin/assets",
@@ -896,7 +907,7 @@ export function App({publicBootstrap=null}) {
                 "/admin/content": "content",
                 "/admin/assets": "assets",
                 "/admin/content-audit": "audit",
-              }[route] || "overview"
+              }[route]
             }
             navigate={navigate}
           />
@@ -922,8 +933,8 @@ export function App({publicBootstrap=null}) {
           <NotFound navigate={navigate} admin/>
         );
       content = (
-        <AdminShell route={route} navigate={navigate}>
-          <Suspense fallback={<p role="status">正在加载管理页面…</p>}>{route === "/admin/learning" ? <AdminLearning /> : adminPage}</Suspense>
+        <AdminShell key={adminSession} route={route} navigate={navigate}>
+          <Suspense fallback={<p role="status">正在加载管理页面…</p>}>{route === "/admin/learning" ? <AdminLearning navigate={navigate}/> : adminPage}</Suspense>
         </AdminShell>
       );
   } else

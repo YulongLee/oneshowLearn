@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api.js";
+import "./admin-transactions.css";
 
 function useAccountData(path) {
   const [state, setState] = useState({ data: null, error: "", loading: true });
@@ -35,11 +36,71 @@ export function AdminUsers() {
     try { await api(`/admin/users/${action.user.id}/action`, { method: "POST", body: JSON.stringify({ action: action.kind, reason }) }); setAction(null); setNotice("操作已保存，该账号原有登录状态已失效。"); reload(); }
     catch (e) { setError(e.message); } finally { setBusy(false); }
   };
-  return <><div className="admin-page-head"><div><span>账号管理</span><h1>用户与登录安全</h1><p>查询登录方式与验证状态，停用账号或撤销登录。所有管理操作均保留记录。</p></div><button onClick={reload}>刷新</button></div>
-    <section className="admin-panel"><form className="account-filters" onSubmit={(e) => { e.preventDefault(); setSearch(query); setPage(1); }}><input aria-label="搜索邮箱、手机号或昵称" placeholder="搜索邮箱、手机号或昵称" value={query} onChange={(e) => setQuery(e.target.value)} /><select aria-label="账号状态" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}><option value="">全部状态</option><option value="active">正常</option><option value="disabled">已停用</option></select><button type="submit">搜索</button></form>
-      {notice && <p className="admin-success" role="status">{notice}</p>}<Feedback state={state} />
-      {!state.loading && state.data && <><div className="account-table-wrap"><table className="account-table"><thead><tr><th>用户</th><th>角色 / 登录方式</th><th>权益 / 订单</th><th>最近登录</th><th>状态</th><th>操作</th></tr></thead><tbody>{state.data.items.map((u) => <tr key={u.id}><td><strong>{u.name}</strong><small>{u.email||u.phone_masked||`账号 #${u.id}`}</small></td><td>{({ admin: "管理员", editor: "内容编辑", learner: "学习者" })[u.role]}<small>{[u.email_verified?"邮箱已验证":"",u.login_methods?.includes("phone")?"手机号已验证":"",u.login_methods?.includes("wechat")?"微信已绑定":""].filter(Boolean).join(" · ")||"待验证"}</small></td><td>{u.pack_count} 个项目包<small>{u.order_count} 笔订单</small></td><td>{time(u.last_login_at)}</td><td>{u.status === "active" ? "正常" : "已停用"}</td><td>{u.role === "admin" ? <small>受保护管理员</small> : <div className="account-row-actions"><button onClick={() => begin(u, u.status === "active" ? "disable" : "enable")}>{u.status === "active" ? "停用" : "恢复"}</button><button onClick={() => begin(u, "revoke")}>撤销登录</button></div>}</td></tr>)}</tbody></table></div>{!state.data.items.length && <p className="admin-state">没有符合条件的用户</p>}<div className="account-pagination"><span>共 {state.data.total} 位用户 · 第 {page} 页</span><button disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</button><button disabled={page * 20 >= state.data.total} onClick={() => setPage(page + 1)}>下一页</button></div></>}
-    </section>{action && <div className="admin-modal-bg"><form className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="account-action-heading" onSubmit={submit}><button type="button" disabled={busy} onClick={() => setAction(null)} aria-label="关闭">×</button><h2 id="account-action-heading">{actionNames[action.kind]}</h2><p>{action.user.email||action.user.phone_masked||`账号 #${action.user.id}`}</p><p>该操作会使用户的所有旧登录状态失效，不会删除课程权益或订单。</p><label>操作原因<textarea required minLength="2" maxLength="300" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="请输入原因，方便后续追溯" /></label>{error && <p className="admin-error" role="alert">{error}</p>}<button className="admin-primary" disabled={busy}>{busy ? "处理中…" : "确认操作"}</button></form></div>}</>;
+  return <div className="tx-page">
+    <div className="admin-page-head">
+      <div><h1>用户与登录安全</h1><p>按邮箱、手机号或昵称查询账号。停用账号或撤销登录会保留课程权益与订单。</p></div>
+      <button disabled={busy || state.loading} onClick={reload}>刷新</button>
+    </div>
+    <section className="admin-panel">
+      <form className="account-filters tx-toolbar" onSubmit={event => {
+        event.preventDefault();
+        if (query.trim() === search && page === 1) reload();
+        setSearch(query.trim()); setPage(1);
+      }}>
+        <input type="search" maxLength={100} aria-label="搜索邮箱、手机号或昵称" placeholder="搜索邮箱、手机号或昵称" value={query} onChange={e => setQuery(e.target.value)} />
+        <select aria-label="账号状态" value={status} onChange={e => { setStatus(e.target.value); setSearch(query.trim()); setPage(1); }}>
+          <option value="">全部状态</option><option value="active">正常</option><option value="disabled">已停用</option>
+        </select>
+        <button type="submit" className="admin-primary">搜索</button>
+        {(query || search || status) && <button type="button" onClick={() => { setQuery(''); setSearch(''); setStatus(''); setPage(1); }}>重置</button>}
+      </form>
+      {notice && <p className="admin-success" role="status">{notice}</p>}
+      <Feedback state={state} />
+      {!state.loading && state.data && <>
+        <p className="tx-note">课程包按启用的授权记录计数，未核对有效期。订单数包含未付款订单。</p>
+        {state.data.items.length ? <table className="tx-table tx-users">
+          <thead><tr><th>用户</th><th>角色 / 登录方式</th><th>权益 / 订单</th><th>最近登录</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>{state.data.items.map(user => {
+            const identities = [
+              user.email_verified && '邮箱已验证',
+              user.login_methods?.includes('phone') && '手机号已验证',
+              user.login_methods?.includes('wechat') && '微信已绑定',
+            ].filter(Boolean);
+            const active = user.status === 'active';
+            return <tr key={user.id}>
+              <td data-label="用户"><strong>{user.name}</strong><small>账号 #{user.id}</small>{user.email && <small>{user.email}</small>}{user.phone_masked && <small>{user.phone_masked}</small>}</td>
+              <td data-label="角色 / 登录方式">{({ admin: '管理员', editor: '内容编辑', learner: '学习者' })[user.role]}
+                <small>{identities.join(' · ') || '待验证'}</small>
+              </td>
+              <td data-label="权益 / 订单">{user.pack_count} 个课程包<small>{user.order_count} 笔订单</small></td>
+              <td data-label="最近登录">{time(user.last_login_at)}</td>
+              <td data-label="状态"><span className={`tx-status ${user.status}`}>{active ? '正常' : '已停用'}</span></td>
+              <td data-label="操作">{user.role === 'admin' ? <small>受保护管理员</small> :
+                <div className="account-row-actions">
+                  <button onClick={() => begin(user, active ? 'disable' : 'enable')}>{active ? '停用' : '恢复'}</button>
+                  <button onClick={() => begin(user, 'revoke')}>撤销登录</button>
+                </div>}
+              </td>
+            </tr>;
+          })}</tbody>
+        </table> : <p className="tx-empty">没有符合条件的用户</p>}
+        <nav className="tx-pager" aria-label="用户分页">
+          <span>共 {state.data.total} 位用户 · 第 {page} 页</span>
+          <button disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</button>
+          <button disabled={page * (state.data.pageSize || 20) >= state.data.total} onClick={() => setPage(page + 1)}>下一页</button>
+        </nav>
+      </>}
+    </section>
+    {action && <div className="admin-modal-bg"><form className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="account-action-heading" onSubmit={submit}>
+      <button type="button" disabled={busy} onClick={() => setAction(null)} aria-label="关闭">×</button>
+      <h2 id="account-action-heading">{actionNames[action.kind]}</h2>
+      <p>账号 #{action.user.id} · {action.user.name}{(action.user.email || action.user.phone_masked) && <small> · {action.user.email || action.user.phone_masked}</small>}</p>
+      <p>该操作会使用户的所有旧登录状态失效，不会删除课程权益或订单。</p>
+      <label>操作原因<textarea autoFocus required minLength="2" maxLength="300" value={reason} onChange={e => setReason(e.target.value)} placeholder="请输入原因，方便后续追溯" /></label>
+      {error && <p className="admin-error" role="alert">{error}</p>}
+      <button className="admin-primary" disabled={busy || reason.trim().length < 2}>{busy ? '处理中…' : '确认操作'}</button>
+    </form></div>}
+  </div>;
 }
 
 export function AdminEmail() {

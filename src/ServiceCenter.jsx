@@ -48,10 +48,112 @@ export function AdminService(){
   return <div className="service-admin"><header><span>商业服务</span><h1>购买与服务说明</h1><p>独立维护主体、联系方式、权益范围和协议。保存草稿后明确发布，不影响已购权益、价格或商户密钥。</p></header>{error&&<p className="service-error" role="alert">{error}<button disabled={busy} onClick={()=>{if(!dirty||window.confirm('重新载入将替换未保存的配置，是否继续？'))load();}}>重新载入</button></p>}{notice&&<p className="service-success" role="status">{notice}</p>}{!draft?<p>正在读取配置…</p>:<><nav className="service-tabs">{[['contact','主体与联系'],['scope','购买与售后'],['policies','协议正文']].map(([id,title])=><button key={id} disabled={busy} aria-pressed={section===id} onClick={()=>setSection(id)}>{title}</button>)}</nav><section className="support-panel"><p className="service-small">正式上线前请由运营方核实本页内容；基础说明不是自动生成的合规认证。未填写的联系信息不会被编造展示。</p><fieldset disabled={busy}>{visible.map(([key,title])=><label key={key}>{title}{section==='contact'?<input value={draft[key]} maxLength={1000} onChange={e=>setDraft(v=>({...v,[key]:e.target.value}))}/>:<textarea rows={key.endsWith('Body')?12:3} maxLength={key.endsWith('Body')?30000:key==='refundPolicy'?4000:1000} value={draft[key]} onChange={e=>setDraft(v=>({...v,[key]:e.target.value}))}/>}</label>)}</fieldset><div className="support-actions"><button disabled={busy||!dirty} onClick={()=>setDraft(data.draft)}>撤销修改</button><button disabled={busy||!dirty} onClick={save}>保存草稿</button><button className="service-primary" disabled={busy||dirty||data.version==='0'} onClick={publish}>发布说明</button></div><p className="service-small">{data.public.published?'前台使用已发布版本':'前台使用基础说明，正式信息待运营方完善'} · 草稿版本 {data.version}</p><ServiceLinks/></section>{data.history.length>0&&<details className="support-panel"><summary>已发布历史（最近 20 版）</summary>{data.history.map(h=><button disabled={busy} key={h.id} onClick={async()=>{if(dirty&&!window.confirm('用历史版本替换当前未保存输入？'))return;try{const r=await api(`/admin/service/history/${h.id}`);setDraft(r.draft);setNotice('已载入历史内容，保存并发布后才影响前台。');}catch(e){setError(e.message);}}}>载入 #{h.id} · {h.created_at}</button>)}</details>}</>}
   </div>;
 }
-export function AdminSupport(){
-  const [offset,setOffset]=useState(0),[total,setTotal]=useState(0);
-  const [items,setItems]=useState(null),[selected,setSelected]=useState(null),[status,setStatus]=useState(''),[reply,setReply]=useState(''),[nextStatus,setNextStatus]=useState('in_progress'),[busy,setBusy]=useState(false),[error,setError]=useState('');const key=useRef(crypto.randomUUID()),sending=useRef(false),revision=useRef(0);useDraftGuard(Boolean(reply),busy);
-  const load=async()=>{const rev=++revision.current;try{const d=await api(`/admin/support?offset=${offset}&status=${status}`);if(rev!==revision.current)return;setItems(d.items);setTotal(d.total);setSelected(old=>old?d.items.find(x=>x.id===old.id)||old:null);setError('');}catch(e){if(rev===revision.current)setError(e.message);}};useEffect(()=>{load();return()=>{revision.current++;};},[status,offset]);
-  const send=async e=>{e.preventDefault();if(sending.current)return;sending.current=true;setBusy(true);setError('');try{const r=await api(`/admin/support/${selected.id}/replies`,{method:'POST',headers:{'If-Match':selected.version},body:JSON.stringify({message:reply,status:nextStatus,requestKey:key.current})});setSelected(r.item);setReply('');key.current=crypto.randomUUID();await load();}catch(e){setError(e.message);}finally{sending.current=false;setBusy(false);}};
-  return <div className="service-admin"><header><span>人工服务</span><h1>售后申请管理</h1><p>仅管理员可处理。回复和状态不会自动退款、关闭交易、改价或授予课程权限。</p></header>{error&&<p className="service-error" role="alert">{error}<button disabled={busy} onClick={load}>重新载入</button></p>}<label>申请状态<select disabled={busy} value={status} onChange={e=>{setStatus(e.target.value);setOffset(0);}}><option value="">全部状态</option>{SUPPORT_STATES.map(([id,title])=><option key={id} value={id}>{title}</option>)}</select></label><div className="support-layout"><section className="support-panel"><header><h2>售后申请记录</h2><button onClick={load}>刷新</button></header>{items===null?<p>正在读取…</p>:!items.length?<p>没有匹配的申请。</p>:<div className="support-list">{items.map(item=><button key={item.id} aria-pressed={selected?.id===item.id} disabled={busy} onClick={()=>{if(reply&&!window.confirm('切换会清空未发送回复，是否继续？'))return;setSelected(item);setReply('');key.current=crypto.randomUUID();}}><span><b>{item.title}</b><small>#{item.id} · 账号 #{item.accountId} · {label(SUPPORT_CATEGORIES,item.category)}</small></span><em>{label(SUPPORT_STATES,item.status)}</em></button>)}</div>}</section><section className="support-panel"><nav className="support-actions" aria-label="售后申请分页"><button disabled={busy||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-20))}>上一页</button><span>{total} 条 · 第 {Math.floor(offset/20)+1} 页</span><button disabled={busy||offset+20>=total} onClick={()=>setOffset(v=>v+20)}>下一页</button></nav>{!selected?<p>选择申请后查看说明并回复。</p>:<><h2>{selected.title}</h2>{selected.order&&<p>订单：{selected.order.orderNo} · {money(selected.order.amountCents)} · {selected.order.status}</p>}<Messages item={selected}/><form onSubmit={send}><fieldset disabled={busy}><label>官方回复<textarea required maxLength={4000} rows={5} value={reply} onChange={e=>{setReply(e.target.value);key.current=crypto.randomUUID();}}/></label><label>处理状态<select value={nextStatus} onChange={e=>{setNextStatus(e.target.value);key.current=crypto.randomUUID();}}>{SUPPORT_STATES.map(([id,title])=><option key={id} value={id}>{title}</option>)}</select></label><p className="service-small">“处理完成”不是退款到账状态；若款项已人工退回，请在回复中说明实际处理情况。</p><div className="support-actions"><button type="button" onClick={()=>setReply('')}>清空回复</button><button className="service-primary" disabled={!reply.trim()}>发送回复并更新状态</button></div></fieldset></form></>}</section></div></div>;
+const orderStatuses = { paid: '已支付', pending: '待支付', cancelled: '已关闭', refunded: '已退款' };
+
+export function AdminSupport({ navigate }) {
+  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [items, setItems] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get('status') === 'open' ? 'open' : '');
+  const [reply, setReply] = useState('');
+  const [nextStatus, setNextStatus] = useState('in_progress');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const key = useRef(crypto.randomUUID());
+  const sending = useRef(false);
+  const revision = useRef(0);
+  const pageSize = 20;
+  useDraftGuard(Boolean(reply), busy);
+
+  const load = async () => {
+    const rev = ++revision.current;
+    try {
+      const data = await api(`/admin/support?offset=${offset}&status=${status}`);
+      if (rev !== revision.current) return;
+      setItems(data.items); setTotal(data.total);
+      setSelected(old => old ? data.items.find(item => item.id === old.id) || old : null);
+      setError('');
+    } catch (e) { if (rev === revision.current) setError(e.message); }
+  };
+  useEffect(() => {
+    load();
+    return () => { revision.current++; };
+  }, [status, offset]);
+
+  const select = (item, nextOffset = offset, filter = status) => {
+    if (reply && !window.confirm('切换会清空未发送回复，是否继续？')) return;
+    if (nextOffset !== offset || filter !== status) setItems(null);
+    setSelected(item); setReply(''); setStatus(filter); setOffset(nextOffset);
+    setNextStatus(item?.status === 'resolved' ? 'resolved' : 'in_progress');
+    key.current = crypto.randomUUID();
+  };
+  const send = async event => {
+    event.preventDefault();
+    if (sending.current || !reply.trim()) return;
+    sending.current = true; setBusy(true); setError('');
+    try {
+      const result = await api(`/admin/support/${selected.id}/replies`, {
+        method: 'POST', headers: { 'If-Match': selected.version },
+        body: JSON.stringify({ message: reply, status: nextStatus, requestKey: key.current }),
+      });
+      setSelected({ ...result.item, accountId: selected.accountId }); setReply('');
+      key.current = crypto.randomUUID();
+      await load();
+    } catch (e) { setError(e.message); } finally { sending.current = false; setBusy(false); }
+  };
+
+  return <div className="service-admin tx-page tx-support">
+    <div className="admin-page-head">
+      <div><h1>售后申请管理</h1><p>核对学员说明与订单后回复。更新工单状态不会执行退款或更改课程权益。</p></div>
+      <button disabled={busy} onClick={load}>刷新</button>
+    </div>
+    {error && <p className="service-error" role="alert">{error}<button disabled={busy} onClick={load}>重新载入</button></p>}
+    <div className="support-layout">
+      <section className="support-panel">
+        <label>申请状态<select disabled={busy} value={status} onChange={e => select(null, 0, e.target.value)}>
+          <option value="">全部状态</option>{SUPPORT_STATES.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+        </select></label>
+        <h2>售后申请记录</h2>
+        {items === null ? !error && <p role="status">正在读取…</p> : !items.length ? <p>没有匹配的申请。</p> :
+          <div className="support-list">{items.map(item =>
+            <button key={item.id} aria-pressed={selected?.id === item.id} disabled={busy} onClick={() => selected?.id !== item.id && select(item)}>
+              <span><b>{item.title}</b><small>#{item.id} · 账号 #{item.accountId} · {label(SUPPORT_CATEGORIES, item.category)}</small></span>
+              <em>{label(SUPPORT_STATES, item.status)}</em>
+            </button>
+          )}</div>}
+        <nav className="tx-pager" aria-label="售后申请分页">
+          <span>{total} 条 · 第 {Math.floor(offset / pageSize) + 1} 页</span>
+          <button disabled={busy || !offset} onClick={() => select(null, offset - pageSize)}>上一页</button>
+          <button disabled={busy || offset + pageSize >= total} onClick={() => select(null, offset + pageSize)}>下一页</button>
+        </nav>
+      </section>
+      <section className="support-panel">
+        {!selected ? <p className="tx-empty">选择申请后查看说明并回复。</p> : <>
+          <h2>{selected.title}</h2>
+          <p className="tx-note">工单 #{selected.id} · 账号 #{selected.accountId} · {label(SUPPORT_STATES, selected.status)}</p>
+          {selected.order && <div className="tx-linked-order">
+            <span>订单：{selected.order.orderNo}<small>{money(selected.order.amountCents)} · {orderStatuses[selected.order.status] || selected.order.status}</small></span>
+            <button disabled={busy} onClick={() => navigate('/admin/orders?q=' + encodeURIComponent(selected.order.orderNo))}>查看订单<ArrowRight size={16}/></button>
+          </div>}
+          <div className="support-messages">{selected.messages.map(message =>
+            <article className={message.authorType === 'admin' ? 'is-official' : ''} key={message.id}>
+              <header><strong>{message.authorType === 'admin' ? '官方回复' : '学员说明'}</strong><time>{time(message.createdAt)}</time></header>
+              <p>{message.message}</p>
+            </article>
+          )}</div>
+          <form onSubmit={send}><fieldset disabled={busy}>
+            <label>官方回复<textarea required maxLength={4000} rows={5} value={reply} onChange={e => { setReply(e.target.value); key.current = crypto.randomUUID(); }} /></label>
+            <label>处理状态<select value={nextStatus} onChange={e => { setNextStatus(e.target.value); key.current = crypto.randomUUID(); }}>
+              {SUPPORT_STATES.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+            </select></label>
+            <p className="service-small">“处理完成”不是退款到账状态。若已人工退款，请在订单中登记并回复学员。</p>
+            <div className="support-actions"><button type="button" onClick={() => setReply('')}>清空回复</button>
+              <button className="service-primary" disabled={!reply.trim()}>发送回复并更新状态</button>
+            </div>
+          </fieldset></form>
+        </>}
+      </section>
+    </div>
+  </div>;
 }

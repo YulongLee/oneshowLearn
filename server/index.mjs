@@ -36,6 +36,7 @@ import {documentParsingRouter} from './document-parsing.mjs';
 import {bundlePackId} from './bundle-access.mjs';
 import {operationalReadinessRouter} from './operational-readiness.mjs';
 import {redemptionRouter} from './redemption.mjs';
+import {createMonitor} from './monitoring.mjs';
 
 mkdirSync(config.uploadDir, { recursive: true });
 
@@ -81,6 +82,13 @@ export function createApp({loginProviders,assetStorage,mineruProvider,publicDocu
   app.disable("x-powered-by");
   app.set("trust proxy", config.trustProxy);
   app.use(cors({ origin: config.appOrigin }));
+  const monitor = createMonitor({databasePath: config.databasePath, row});
+  app.locals.startMonitoring = monitor.start;
+  app.use('/api', monitor.middleware);
+  app.get('/api/admin/monitoring', (_req, res, next) => {
+    res.set('Cache-Control','private, no-store');
+    next();
+  }, requireAuth, monitor.read);
   app.use(paymentNotificationRouter());
   app.use(express.json({ limit: "2mb" }));
   app.use('/uploads', (req,res,next)=>{
@@ -217,7 +225,10 @@ export function createApp({loginProviders,assetStorage,mineruProvider,publicDocu
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const app=createApp();
-  app.listen(config.port, config.host, () => console.log(`OneShowLearn API running on http://${config.host}:${config.port}`));
+  const server = app.listen(config.port, config.host, () => {
+    console.log(`OneShowLearn API running on http://${config.host}:${config.port}`);
+    app.locals.startMonitoring(server).catch(() => console.warn('Server monitoring unavailable'));
+  });
   let polling=false;
   setInterval(async()=>{if(polling)return;polling=true;try{pruneTelemetry();reconcileCertificates();await app.locals.pollDocumentParsing();}catch{console.error('Commercial background check deferred');}finally{polling=false;}},60000).unref();
   startPaymentReconciliation();

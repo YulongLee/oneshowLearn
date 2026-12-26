@@ -1,5 +1,5 @@
 import {createRouteNavigation} from './navigation-save.js';
-import {applicationPath} from './admin-origin.js';
+import {currentRoute, monitorRoute} from './admin-origin.js';
 import {recordRoute} from './telemetry.js';
 import { courseLearningPath, learningSlug } from "./course-reader-model.js";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -104,6 +104,7 @@ const AdminPayments=lazy(()=>import('./AdminPayments.jsx').then(m=>({default:m.A
 const AdminRedemptionCodes=lazy(()=>import('./AdminRedemptionCodes.jsx').then(m=>({default:m.AdminRedemptionCodes})));
 const AdminLoginSettings=lazy(()=>import('./AdminLoginSettings.jsx').then(m=>({default:m.AdminLoginSettings})));
 const AdminOverview=lazy(()=>import('./AdminOverview.jsx'));
+const AdminMonitoring=lazy(()=>import('./AdminMonitoring.jsx'));
 const AdminCms=lazy(()=>import('./AdminCms.jsx').then(m=>({default:m.AdminCms})));
 const AdminPlatform=lazy(()=>import('./AdminPlatform.jsx').then(m=>({default:m.AdminPlatform})));
 const AdminPages=lazy(()=>import('./AdminPlatform.jsx').then(m=>({default:m.AdminPages})));
@@ -256,15 +257,15 @@ function IconBadge({ icon: Icon, color = "violet", size = 22 }) {
 }
 
 function useRoute() {
-  const [route, setRoute] = useState(window.location.pathname || "/");
+  const [route, setRoute] = useState(() => currentRoute(window.location));
   useEffect(()=>{recordRoute();},[route]);
   const [navigationStatus, setNavigationStatus] = useState('');
   const navigation = useRef(null);
   useEffect(() => {
-    navigation.current = createRouteNavigation(window, setRoute, setNavigationStatus);
+    navigation.current = createRouteNavigation(window, () => setRoute(currentRoute(window.location)), setNavigationStatus);
     return () => navigation.current?.dispose();
   }, []);
-  return [applicationPath(window.location.origin, route), next => navigation.current?.navigate(next), navigationStatus];
+  return [route, next => navigation.current?.navigate(next), navigationStatus];
 }
 
 function Toast({ text }) {
@@ -884,6 +885,7 @@ export function App({publicBootstrap=null}) {
   else if (route.startsWith("/admin")) {
       const adminPage =
         route === "/admin" ? <AdminOverview navigate={navigate}/> :
+        route === monitorRoute ? <AdminMonitoring/> :
         route === '/admin/service' ? <AdminService/> : route === '/admin/support' ? <AdminSupport navigate={navigate}/> : route === "/admin/community" ? (
           <AdminCommunity />
         ) : route === "/admin/pages" ? (

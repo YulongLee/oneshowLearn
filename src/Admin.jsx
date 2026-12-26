@@ -9,6 +9,7 @@ import {AuthPage} from './Auth.jsx';
 import {canManage} from './platforms.js';
 import {prepareNavigation} from './navigation-save.js';
 import {AdminSession} from './admin-session.js';
+import {monitorRoute} from './admin-origin.js';
 import './admin.css';
 import './admin-studio.css';
 export {AdminUsers, AdminEmail, AdminAccountAudit} from './AccountAdmin.jsx';
@@ -49,6 +50,7 @@ const sections = [
     ["/admin/parsing", "资料自动解析", false, "文档 MinerU 知识库"],
   ]],
   ['系统设置', GearSix, [
+    [monitorRoute, "服务器监控", false, "服务状态 主机 性能 曲线 CPU 内存 磁盘 网络 负载 API SQLite"],
     ["/admin/readiness", "正式交付检查", false, "健康检查 上线"],
     ["/admin/login-settings", "登录方式配置", false, "注册"],
     ["/admin/email", "邮件服务", false, "邮箱"],

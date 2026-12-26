@@ -1,0 +1,51 @@
+.monitor-plot {
+  position:relative;
+  min-width:0;
+  height:208px;
+  color:var(--studio-dim, #626a7e);
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+.monitor-plot[role=slider] {
+  cursor:crosshair;
+  user-select:none;
+  touch-action:pan-y pinch-zoom;
+}
+.monitor-plot:focus-visible {
+  outline:2px solid var(--studio-brand, #5b31c4);
+  outline-offset:3px;
+  border-radius:5px;
+}
+.monitor-plot svg { display:block; }
+.monitor-plot text { fill:currentColor; font:inherit; }
+.monitor-plot-empty {
+  height:100%;
+  display:grid;
+  place-items:center;
+  font-size:14px;
+  background:linear-gradient(#fafbfe,transparent);
+}
+.monitor-plot-tip {
+  position:absolute;
+  inset-block-start:10px;
+  width:190px;
+  max-width:calc(100% - 8px);
+  box-sizing:border-box;
+  background:rgb(27 30 49 / .96);
+  color:#fff;
+  box-shadow:0 4px 12px rgb(24 31 62 / .12);
+  padding:10px 12px;
+  border-radius:9px;
+  font-size:13px;
+  line-height:20px;
+  pointer-events:none;
+}
+.monitor-plot-tip > div {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  overflow-wrap:anywhere;
+}
+.monitor-plot-tip > div:first-child { margin-bottom:3px; color:#d5d9e7; font-size:12px; }
+.monitor-plot-tip i { display:block; flex:none; width:8px; height:8px; border-radius:50%; }
+.monitor-plot-tip b { margin-left:auto; font-weight:600; }

@@ -11,8 +11,18 @@ export function applicationPath(origin, pathname) {
   return '/admin' + path;
 }
 
-export function adminLoginTarget(location) {
+// Reuse the private readiness document so a refresh needs no additional public
+// proxy route. Only this known view (never arbitrary query data) is resumed.
+export const monitorRoute = '/admin/readiness?view=monitor';
+export function currentRoute(location) {
   const path = applicationPath(location.origin, location.pathname);
+  return path === '/admin/readiness' && new URLSearchParams(location.search).get('view') === 'monitor'
+    ? monitorRoute : path;
+}
+
+export function adminLoginTarget(location) {
+  const path = currentRoute(location);
+  if (path === monitorRoute) return path;
   return adminPath.test(path) && !/^\/admin\/(login|forgot-password)\/?$/.test(path) ? path : null;
 }
 
